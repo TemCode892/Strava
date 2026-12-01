@@ -1,3 +1,5 @@
+import math
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -10,6 +12,96 @@ from src.schemas.esquemas_strava import (
     FilaClasificacion,
     RegistrarEsfuerzo,
 )
+
+
+def _proyectar_en_trazado(lat: float, lon: float, trazado: list[dict]) -> tuple[float, float]:
+    referencia_lat = trazado[0]["lat"]
+    escala_x = 111_320 * max(0.01, abs(math.cos(math.radians(referencia_lat))))
+    escala_y = 110_540
+    puntos = [
+        ((punto["lon"] - trazado[0]["lon"]) * escala_x, (punto["lat"] - referencia_lat) * escala_y)
+        for punto in trazado
+    ]
+    x = (lon - trazado[0]["lon"]) * escala_x
+    y = (lat - referencia_lat) * escala_y
+    acumulado = 0.0
+    mejor_distancia = float("inf")
+    mejor_progreso = 0.0
+    for inicio, fin in zip(puntos, puntos[1:]):
+        delta_x = fin[0] - inicio[0]
+        delta_y = fin[1] - inicio[1]
+        longitud = (delta_x**2 + delta_y**2) ** 0.5
+        if longitud == 0:
+            continue
+        fraccion = max(0.0, min(1.0, ((x - inicio[0]) * delta_x + (y - inicio[1]) * delta_y) / longitud**2))
+        distancia = ((x - inicio[0] - fraccion * delta_x) ** 2 + (y - inicio[1] - fraccion * delta_y) ** 2) ** 0.5
+        if distancia < mejor_distancia:
+            mejor_distancia = distancia
+            mejor_progreso = acumulado + fraccion * longitud
+        acumulado += longitud
+    return mejor_distancia, mejor_progreso
+
+
+def _distancia_trazado(trazado: list[dict]) -> float:
+    referencia_lat = trazado[0]["lat"]
+    escala_x = 111_320 * max(0.01, abs(math.cos(math.radians(referencia_lat))))
+    return sum(
+        math.hypot(
+            (siguiente["lon"] - anterior["lon"]) * escala_x,
+            (siguiente["lat"] - anterior["lat"]) * 110_540,
+        )
+        for anterior, siguiente in zip(trazado, trazado[1:])
+    )
+
+
+def tiempo_actividad_en_segmento(segmento: Segmento, actividad: Actividad) -> int:
+    trazado_segmento = segmento.trazado_gps or []
+    trazado_actividad = actividad.ruta_gps or []
+    if len(trazado_segmento) < 2:
+        raise HTTPException(status_code=422, detail="El segmento no tiene un trazado GPS suficiente")
+    if len(trazado_actividad) < 2 or any(punto.get("elapsed_seconds") is None for punto in trazado_actividad):
+        raise HTTPException(status_code=422, detail="La actividad no contiene puntos GPS con tiempos")
+    tiempos = [punto["elapsed_seconds"] for punto in trazado_actividad]
+    if any(siguiente < anterior for anterior, siguiente in zip(tiempos, tiempos[1:])):
+        raise HTTPException(status_code=422, detail="Los tiempos GPS de la actividad no son válidos")
+
+    distancia_segmento = _distancia_trazado(trazado_segmento)
+    tolerancia = min(35.0, max(15.0, distancia_segmento * 0.1))
+    proyecciones = [
+        _proyectar_en_trazado(punto["lat"], punto["lon"], trazado_segmento)
+        for punto in trazado_actividad
+    ]
+    inicios = [
+        indice for indice, (distancia, progreso) in enumerate(proyecciones)
+        if distancia <= tolerancia and progreso <= tolerancia
+    ]
+    finales = [
+        indice for indice, (distancia, progreso) in enumerate(proyecciones)
+        if distancia <= tolerancia and progreso >= distancia_segmento - tolerancia
+    ]
+    mejores_tiempos = []
+    for inicio in inicios:
+        for fin in finales:
+            if fin <= inicio:
+                continue
+            puntos = proyecciones[inicio : fin + 1]
+            progreso_anterior = -tolerancia
+            coincidencia_valida = True
+            for distancia, progreso in puntos:
+                if distancia > tolerancia or progreso < progreso_anterior - tolerancia:
+                    coincidencia_valida = False
+                    break
+                progreso_anterior = max(progreso_anterior, progreso)
+            if not coincidencia_valida:
+                continue
+            if max(progreso for _, progreso in puntos) - min(progreso for _, progreso in puntos) < distancia_segmento * 0.85:
+                continue
+            duracion = trazado_actividad[fin]["elapsed_seconds"] - trazado_actividad[inicio]["elapsed_seconds"]
+            if duracion > 0:
+                mejores_tiempos.append(round(duracion))
+    if not mejores_tiempos:
+        raise HTTPException(status_code=422, detail="El trazado GPS no coincide con el segmento")
+    return min(mejores_tiempos)
 
 
 class SegmentoService:
@@ -52,23 +144,33 @@ class SegmentoService:
         datos: RegistrarEsfuerzo,
     ):
         segmento = self.obtener(segmento_id)
-        if datos.actividad_id:
+        actividad = None
+        validado_gps = False
+        tiempo_segundos = datos.tiempo_segundos
+        if datos.actividad_id is not None:
             actividad = self.db.query(Actividad).filter(Actividad.id == datos.actividad_id).first()
             if not actividad or actividad.usuario_id != usuario_id:
                 raise HTTPException(status_code=404, detail="Actividad vinculada no encontrada")
+            if actividad.tipo_deporte != segmento.tipo_deporte:
+                raise HTTPException(status_code=422, detail="La actividad y el segmento deben ser del mismo deporte")
+            tiempo_segundos = tiempo_actividad_en_segmento(segmento, actividad)
+            validado_gps = True
+        if tiempo_segundos is None:
+            raise HTTPException(status_code=422, detail="No se pudo determinar el tiempo del esfuerzo")
 
         distancia_km = segmento.distancia_metros / 1000
-        horas = datos.tiempo_segundos / 3600
-        minutos = datos.tiempo_segundos / 60
+        horas = tiempo_segundos / 3600
+        minutos = tiempo_segundos / 60
         velocidad = round(distancia_km / horas, 2)
         ritmo = round(minutos / distancia_km, 2) if distancia_km else None
         esfuerzo = EsfuerzoSegmento(
             segmento_id=segmento_id,
             usuario_id=usuario_id,
             actividad_id=datos.actividad_id,
-            tiempo_segundos=datos.tiempo_segundos,
+            tiempo_segundos=tiempo_segundos,
             velocidad_promedio_kmh=velocidad,
             ritmo_promedio_min_km=ritmo,
+            validado_gps=validado_gps,
         )
         return self.repo.registrar_esfuerzo(esfuerzo)
 
@@ -84,7 +186,7 @@ class SegmentoService:
             atleta = self.db.query(Usuario).filter(Usuario.id == esfuerzo.usuario_id).first()
             ranking.append(FilaClasificacion(
                 posicion=posicion,
-                es_kom=posicion == 1,
+                es_kom=posicion == 1 and esfuerzo.validado_gps,
                 esfuerzo_id=esfuerzo.id,
                 usuario_id=esfuerzo.usuario_id,
                 nombre_atleta=f"{atleta.nombre} {atleta.apellido}" if atleta else "Atleta",
@@ -93,5 +195,6 @@ class SegmentoService:
                 velocidad_promedio_kmh=esfuerzo.velocidad_promedio_kmh,
                 ritmo_promedio_min_km=esfuerzo.ritmo_promedio_min_km,
                 fecha_esfuerzo=esfuerzo.fecha_esfuerzo,
+                validado_gps=esfuerzo.validado_gps,
             ))
         return ranking

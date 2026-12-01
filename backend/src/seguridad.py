@@ -16,6 +16,8 @@ load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
 
 CLAVE_SECRETA = os.getenv("CLAVE_SECRETA_JWT")
 if not CLAVE_SECRETA:
+    if os.getenv("APP_ENV", "development").lower() == "production":
+        raise RuntimeError("CLAVE_SECRETA_JWT es obligatoria en producción.")
     CLAVE_SECRETA = "strava-desarrollo-cambiar-en-produccion"
 
 ALGORITMO = os.getenv("ALGORITMO_JWT", "HS256")

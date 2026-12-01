@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from src.schemas.esquemas import PuntoGPS
 
@@ -145,8 +145,27 @@ class CrearSegmento(BaseModel):
 
 
 class RegistrarEsfuerzo(BaseModel):
-    tiempo_segundos: int = Field(gt=0)
+    tiempo_segundos: Optional[int] = Field(default=None, gt=0)
     actividad_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def validar_origen(self):
+        if self.tiempo_segundos is None and self.actividad_id is None:
+            raise ValueError("Indica un tiempo o una actividad GPS")
+        return self
+
+
+class RespuestaEsfuerzo(BaseModel):
+    id: int
+    segmento_id: int
+    usuario_id: int
+    actividad_id: Optional[int]
+    tiempo_segundos: int
+    velocidad_promedio_kmh: float
+    ritmo_promedio_min_km: Optional[float]
+    validado_gps: bool
+    fecha_esfuerzo: datetime
+    model_config = {"from_attributes": True}
 
 
 class RespuestaSegmento(BaseModel):
@@ -178,3 +197,4 @@ class FilaClasificacion(BaseModel):
     velocidad_promedio_kmh: float
     ritmo_promedio_min_km: Optional[float]
     fecha_esfuerzo: datetime
+    validado_gps: bool = False

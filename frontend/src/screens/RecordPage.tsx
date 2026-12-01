@@ -18,6 +18,7 @@ interface GpsCoordinates {
 interface GpsPoint {
   lat: number;
   lon: number;
+  elapsed_seconds: number;
 }
 
 const backgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");
@@ -90,7 +91,13 @@ export function RecordPage({ onOpenMaps }: { onOpenMaps: () => void }) {
   const onPosition = (coordinates: GpsCoordinates) => {
     setAccuracy(coordinates.accuracy);
     if (statusRef.current !== "recording") return;
-    const nextPoint = { lat: coordinates.latitude, lon: coordinates.longitude };
+    const elapsedMs = elapsedBeforePauseRef.current
+      + (startedAtRef.current === null ? 0 : Date.now() - startedAtRef.current);
+    const nextPoint = {
+      lat: coordinates.latitude,
+      lon: coordinates.longitude,
+      elapsed_seconds: elapsedMs / 1000,
+    };
     const previous = pointsRef.current[pointsRef.current.length - 1];
     if (previous) {
       const segment = distanceBetween(previous, nextPoint);

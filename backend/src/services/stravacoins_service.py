@@ -1,6 +1,6 @@
 import math
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException, status
@@ -13,6 +13,7 @@ from src.db.models.stravacoins_model import (
     RegistroDistanciaDiaria,
     RecompensaComercio,
 )
+from src.db.models.actividad_model import Actividad
 from src.repositories.stravacoins_repository import RepositorioStravaCoins
 from src.schemas.esquema_stravacoins import (
     BilleteraStravaCoinsEsquema,
@@ -60,46 +61,88 @@ class ServicioStravaCoins:
         self.base_datos = base_datos
         self.repo = RepositorioStravaCoins(base_datos)
 
+    @staticmethod
+    def _distancia_validada_actividad(actividad: Actividad) -> float:
+        if actividad.fuente_externa == "health_connect":
+            duracion = actividad.duracion_segundos
+            distancia = actividad.distancia_metros
+        else:
+            ruta = actividad.ruta_gps or []
+            if len(ruta) < 2 or any(punto.get("elapsed_seconds") is None for punto in ruta):
+                return 0.0
+            tiempos = [punto["elapsed_seconds"] for punto in ruta]
+            if any(siguiente < anterior for anterior, siguiente in zip(tiempos, tiempos[1:])):
+                return 0.0
+            duracion = ruta[-1]["elapsed_seconds"] - ruta[0]["elapsed_seconds"]
+            distancia = 0.0
+            for anterior, siguiente in zip(ruta, ruta[1:]):
+                tramo = calcular_distancia_metros(
+                    anterior["lat"],
+                    anterior["lon"],
+                    siguiente["lat"],
+                    siguiente["lon"],
+                )
+                if 1 <= tramo < 100:
+                    distancia += tramo
+
+        if duracion <= 0 or distancia <= 0 or distancia / duracion * 3.6 > 120:
+            return 0.0
+        return distancia
+
     def sincronizar_distancia(
         self,
         usuario_id: int,
         datos: SincronizarDistanciaEsquema,
     ) -> RespuestaSincronizacionDistancia:
-        kilometros = datos.distancia_total_metros_dia / 1000
-        horas = datos.minutos_actividad_reportados / 60
-        velocidad_kmh = kilometros / horas
-        if velocidad_kmh > 120:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="La velocidad promedio excede el máximo permitido",
-            )
-
         hoy = datetime.now(timezone.utc).date()
         ahora = datetime.now(timezone.utc).replace(tzinfo=None)
+        inicio_dia = datetime.combine(hoy, time.min)
+        fin_dia = inicio_dia + timedelta(days=1)
+        actividades = (
+            self.base_datos.query(Actividad)
+            .filter(
+                Actividad.usuario_id == usuario_id,
+                Actividad.fecha_creacion >= inicio_dia,
+                Actividad.fecha_creacion < fin_dia,
+            )
+            .all()
+        )
+        distancia_verificada = sum(
+            self._distancia_validada_actividad(actividad)
+            for actividad in actividades
+        )
         registro = self.repo.obtener_registro_diario(usuario_id, hoy)
-        if registro and datos.distancia_total_metros_dia < registro.distancia_total_metros:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="La distancia sincronizada no puede disminuir durante el día",
+        if registro:
+            distancia_verificada = max(
+                distancia_verificada,
+                registro.distancia_total_metros,
             )
 
-        monedas_totales = int(datos.distancia_total_metros_dia // self.METROS_POR_MONEDA)
+        monedas_totales = int(distancia_verificada // self.METROS_POR_MONEDA)
         if registro is None:
             registro = RegistroDistanciaDiaria(
                 usuario_id=usuario_id,
                 fecha=hoy,
-                distancia_total_metros=datos.distancia_total_metros_dia,
+                distancia_total_metros=distancia_verificada,
                 stravacoins_generados=monedas_totales,
-                fuente_datos=datos.fuente_datos,
+                fuente_datos=(
+                    "health_connect"
+                    if actividades and all(item.fuente_externa == "health_connect" for item in actividades)
+                    else "strava_actividad"
+                ),
                 ultima_sincronizacion=ahora,
             )
             self.base_datos.add(registro)
             monedas_nuevas = monedas_totales
         else:
             monedas_nuevas = max(0, monedas_totales - registro.stravacoins_generados)
-            registro.distancia_total_metros = datos.distancia_total_metros_dia
+            registro.distancia_total_metros = distancia_verificada
             registro.stravacoins_generados = monedas_totales
-            registro.fuente_datos = datos.fuente_datos
+            registro.fuente_datos = (
+                "health_connect"
+                if actividades and all(item.fuente_externa == "health_connect" for item in actividades)
+                else "strava_actividad"
+            )
             registro.ultima_sincronizacion = ahora
 
         if monedas_nuevas:
@@ -118,7 +161,7 @@ class ServicioStravaCoins:
         saldo = sum(lote.cantidad_disponible for lote in lotes)
         return RespuestaSincronizacionDistancia(
             fecha=hoy,
-            distancia_total_km_hoy=round(datos.distancia_total_metros_dia / 1000, 2),
+            distancia_total_km_hoy=round(distancia_verificada / 1000, 2),
             stravacoins_ganados_hoy=monedas_totales,
             stravacoins_acreditados_ahora=monedas_nuevas,
             saldo_total_disponible=saldo,

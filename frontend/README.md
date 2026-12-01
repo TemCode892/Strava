@@ -14,10 +14,12 @@ Abre `http://localhost:3000`. Inicia sesión o crea una cuenta. Las pantallas
 consultan los datos del backend; una cuenta nueva empieza sin actividades ni
 saldo inventados.
 
-La URL predeterminada de la API local es `http://localhost:8000`. Puedes
-configurar `NEXT_PUBLIC_API_URL` en `frontend/.env.local`; las variables
-necesarias están documentadas en `.env.example`. El backend debe permitir el
-origen del frontend mediante `ORIGENES_CORS`.
+La URL predeterminada de la API es `https://strava-92n1.onrender.com`. Puedes
+configurar `NEXT_PUBLIC_API_URL` y `NEXT_PUBLIC_APP_URL` en
+`frontend/.env.local`; las variables necesarias están documentadas en
+`.env.example`. Para desarrollo con un backend local, cambia la URL de API a
+`http://localhost:8000`. El backend debe permitir el origen del frontend
+mediante `ORIGENES_CORS`.
 
 ## Funciones conectadas y límites
 
@@ -35,12 +37,20 @@ origen del frontend mediante `ORIGENES_CORS`.
 - Rutas, favoritos, clubes, retos, eventos, inscripciones, mensajes y
   notificaciones se guardan en la API. Para sincronizar varias cuentas y
   dispositivos, todos deben usar el mismo backend conectado a PostgreSQL.
+- Health Connect puede importar entrenamientos autorizados de los últimos 30
+  días en Android. Se guardan con un identificador externo para evitar
+  duplicados; la app solo lee entrenamientos y no escribe en Health Connect.
+- Los segmentos calculan tiempos usando los puntos y tiempos GPS de una
+  actividad propia que coincide con el trazado. Los tiempos ingresados a mano
+  siguen disponibles, pero quedan marcados como declarados y no reciben KOM.
+- Las tiendas y sedes se buscan en vivo en OpenStreetMap y se muestran en el
+  mapa de la app. Son datos cartográficos comunitarios, no una confirmación
+  oficial de cada marca.
 - Los mensajes se actualizan entre dispositivos mediante consultas cada cuatro
   segundos. No hay WebSockets ni notificaciones push.
-- Segmentos y clasificaciones se consultan desde la API. Los tiempos declarados
-  por atletas aún no se validan automáticamente con GPS.
 - El catálogo de recompensas y canjes viene del backend. El directorio de marcas
-  es informativo; no confirma descuentos ni acuerdos comerciales.
+  es informativo; no confirma descuentos ni acuerdos comerciales. Si el catálogo
+  real está vacío, no se muestran recompensas inventadas.
 - Premium muestra beneficios, precio y prueba de 7 días. Mercado Pago requiere
   configurar `MERCADOPAGO_ACCESS_TOKEN` como secreto del backend. MODO y
   Santander siguen pendientes de integración y credenciales comerciales.
@@ -54,7 +64,7 @@ generar un APK de depuración desde Windows:
 
 1. Instala Android Studio con Android SDK Platform 35 o superior y configura
    una URL HTTPS accesible desde el teléfono. `localhost` apunta al teléfono,
-   no al PC.
+   no al PC. Health Connect requiere Android 8.0 (API 26) o superior.
 2. Desde `frontend`, define la URL antes de compilar:
 
    ```powershell

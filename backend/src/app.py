@@ -43,6 +43,7 @@ from src.routers import (
     segmento_router,
     social_router,
     stravacoins_router,
+    ubicaciones_router,
     usuario_router,
 )
 
@@ -86,6 +87,41 @@ if "foto_url" not in columnas_actividad:
     with engine.begin() as conexion:
         conexion.execute(
             text("ALTER TABLE actividades ADD COLUMN foto_url VARCHAR(500)")
+        )
+for columna, tipo in (("fuente_externa", "VARCHAR(32)"), ("id_externo", "VARCHAR(200)")):
+    if columna not in columnas_actividad:
+        with engine.begin() as conexion:
+            conexion.execute(
+                text(f"ALTER TABLE actividades ADD COLUMN {columna} {tipo}")
+            )
+
+restricciones_actividad = {
+    restriccion.get("name")
+    for restriccion in inspect(engine).get_unique_constraints("actividades")
+}
+indices_actividad = {
+    indice.get("name")
+    for indice in inspect(engine).get_indexes("actividades")
+}
+if "uq_actividad_fuente_externa" not in restricciones_actividad | indices_actividad:
+    with engine.begin() as conexion:
+        conexion.execute(
+            text(
+                "CREATE UNIQUE INDEX uq_actividad_fuente_externa "
+                "ON actividades (usuario_id, fuente_externa, id_externo)"
+            )
+        )
+
+columnas_esfuerzo = {
+    columna["name"] for columna in inspect(engine).get_columns("esfuerzos_segmento")
+}
+if "validado_gps" not in columnas_esfuerzo:
+    with engine.begin() as conexion:
+        conexion.execute(
+            text(
+                "ALTER TABLE esfuerzos_segmento "
+                "ADD COLUMN validado_gps BOOLEAN NOT NULL DEFAULT FALSE"
+            )
         )
 
 app = FastAPI(
@@ -132,6 +168,7 @@ app.include_router(eventos_router.router)
 app.include_router(mensajes_router.router)
 app.include_router(premium_router.router)
 app.include_router(stravacoins_router.router)
+app.include_router(ubicaciones_router.router)
 
 
 @app.get("/health")

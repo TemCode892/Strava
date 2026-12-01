@@ -7,6 +7,7 @@ from src.schemas.esquemas_strava import (
     CrearSegmento,
     FilaClasificacion,
     RegistrarEsfuerzo,
+    RespuestaEsfuerzo,
     RespuestaSegmento,
 )
 from src.seguridad import obtener_usuario_actual
@@ -30,7 +31,7 @@ def obtener(segmento_id: int, db: Session = Depends(get_db)):
     return SegmentoService(db).obtener(segmento_id)
 
 
-@router.post("/{segmento_id}/esfuerzos", status_code=status.HTTP_201_CREATED)
+@router.post("/{segmento_id}/esfuerzos", response_model=RespuestaEsfuerzo, status_code=status.HTTP_201_CREATED)
 def registrar_esfuerzo(segmento_id: int, datos: RegistrarEsfuerzo, usuario: Usuario = Depends(obtener_usuario_actual), db: Session = Depends(get_db)):
     return SegmentoService(db).registrar_esfuerzo(segmento_id, usuario.id, datos)
 

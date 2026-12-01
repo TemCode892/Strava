@@ -45,7 +45,7 @@ import {
 // ============================================================================
 // CONFIGURACIÓN GENERAL Y CONSTANTES
 // ============================================================================
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "https://strava-92n1.onrender.com").replace(/\/$/, "");
 const AVATAR_COLORS = ["bg-[#FC4C02]", "bg-rose-600", "bg-blue-600", "bg-emerald-600", "bg-violet-600"];
 
 function mapRoutePoints(points) {

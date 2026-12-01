@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MapPin, Medal, Plus, Trophy } from "lucide-react";
 import { EmptyState, PageTitle } from "../components/Ui";
 import { useAppState } from "../context/AppStateContext";
-import type { PlannedRoute, SportId } from "../types/app";
+import type { Activity, PlannedRoute, SportId } from "../types/app";
 
 interface Segment {
   id: number;
@@ -19,7 +19,7 @@ interface Segment {
   lon_inicio: number;
   lat_fin: number;
   lon_fin: number;
-  trazado_gps: { lat: number; lon: number }[] | null;
+  trazado_gps: { lat: number; lon: number; elapsed_seconds?: number | null }[] | null;
   fecha_creacion: string;
 }
 
@@ -34,6 +34,7 @@ interface LeaderboardEntry {
   velocidad_promedio_kmh: number;
   ritmo_promedio_min_km: number | null;
   fecha_esfuerzo: string;
+  validado_gps: boolean;
 }
 
 const SEGMENT_SPORTS: SportId[] = ["correr", "ciclismo", "caminata", "senderismo"];
@@ -63,7 +64,7 @@ function routeToSegment(route: PlannedRoute, name: string) {
 }
 
 export function SegmentsPage({ onBack }: { onBack: () => void }) {
-  const { plannedRoutes, requestApi, reportError } = useAppState();
+  const { plannedRoutes, ownActivities, requestApi, reportError } = useAppState();
   const [sport, setSport] = useState<SportId>("correr");
   const [segments, setSegments] = useState<Segment[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -71,6 +72,7 @@ export function SegmentsPage({ onBack }: { onBack: () => void }) {
   const [routeId, setRouteId] = useState("");
   const [segmentName, setSegmentName] = useState("");
   const [timeSeconds, setTimeSeconds] = useState("");
+  const [activityId, setActivityId] = useState("");
   const [loading, setLoading] = useState(false);
   const [savingSegment, setSavingSegment] = useState(false);
   const [savingEffort, setSavingEffort] = useState(false);
@@ -81,6 +83,11 @@ export function SegmentsPage({ onBack }: { onBack: () => void }) {
     [plannedRoutes, sport],
   );
   const selectedRoute = routes.find((route) => String(route.id) === routeId);
+  const gpsActivities = ownActivities.filter((activity: Activity) =>
+    activity.deporte === sport
+    && (activity.rutaGPS?.length || 0) >= 2
+    && activity.rutaGPS?.every((point) => Number.isFinite(point.elapsed_seconds)),
+  );
   const selectedSegment = segments.find((segment) => segment.id === selectedId);
   const leaderboard = selectedId === null || leaderboardState?.segmentId !== selectedId
     ? []
@@ -165,6 +172,29 @@ export function SegmentsPage({ onBack }: { onBack: () => void }) {
     }
   };
 
+  const validateGpsEffort = async () => {
+    if (!selectedId || !activityId) {
+      reportError("Selecciona una actividad GPS registrada del mismo deporte.");
+      return;
+    }
+    setSavingEffort(true);
+    try {
+      await requestApi(`/api/segmentos/${selectedId}/esfuerzos`, {
+        method: "POST",
+        body: { actividad_id: Number(activityId) },
+      });
+      setActivityId("");
+      setLeaderboardState({
+        segmentId: selectedId,
+        entries: await requestApi<LeaderboardEntry[]>(`/api/segmentos/${selectedId}/clasificacion`),
+      });
+    } catch (error) {
+      reportError(error instanceof Error ? `No se pudo validar el trazado GPS: ${error.message}` : "No se pudo validar el trazado GPS.");
+    } finally {
+      setSavingEffort(false);
+    }
+  };
+
   return (
     <div className="page-stack">
       <PageTitle title="Segmentos" subtitle="Tramos reales y clasificaciones compartidas." onBack={onBack} />
@@ -231,7 +261,17 @@ export function SegmentsPage({ onBack }: { onBack: () => void }) {
             <div><h2>{selectedSegment.nombre}</h2><p>{selectedSegment.trazado_gps?.length || 0} puntos GPS del recorrido</p></div>
             <Medal size={20} />
           </div>
-          <p className="segment-disclaimer">Los tiempos son declarados por cada atleta y no están validados automáticamente por GPS.</p>
+          <p className="segment-disclaimer">Puedes validar el tiempo con una actividad GPS registrada; los tiempos manuales se mantienen como declarados.</p>
+          <label className="route-name-field">Validar desde una actividad GPS
+            <select value={activityId} onChange={(event) => setActivityId(event.target.value)}>
+              <option value="">Selecciona una actividad</option>
+              {gpsActivities.map((activity) => <option key={activity.id} value={activity.id}>{activity.titulo} · {new Date(activity.fecha).toLocaleDateString("es-AR")}</option>)}
+            </select>
+          </label>
+          <button type="button" className="button-primary" disabled={savingEffort || !activityId} onClick={() => void validateGpsEffort()}>
+            {savingEffort ? "Validando…" : "Validar tiempo con GPS"}
+          </button>
+          <h3>O registra un tiempo declarado</h3>
           <label className="route-name-field">Tu tiempo en segundos
             <input type="number" min="1" step="1" value={timeSeconds} onChange={(event) => setTimeSeconds(event.target.value)} placeholder="Ej. 1520" />
           </label>
@@ -245,7 +285,7 @@ export function SegmentsPage({ onBack }: { onBack: () => void }) {
               {leaderboard.map((entry) => (
                 <li key={entry.esfuerzo_id}>
                   <span className="segment-position">{entry.posicion}{entry.es_kom ? "°" : ""}</span>
-                  <strong>{entry.nombre_atleta}</strong>
+                  <strong>{entry.nombre_atleta} <small>{entry.validado_gps ? "GPS validado" : "Declarado"}</small></strong>
                   <span>{formatTime(entry.tiempo_segundos)}</span>
                 </li>
               ))}

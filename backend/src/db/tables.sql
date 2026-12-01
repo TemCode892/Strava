@@ -174,10 +174,13 @@ CREATE TABLE IF NOT EXISTS actividades (
 	velocidad_promedio_kmh FLOAT,
 	ruta_gps JSON,
 	foto_url VARCHAR(500),
+	fuente_externa VARCHAR(32),
+	id_externo VARCHAR(200),
 	fecha_creacion DATETIME NOT NULL,
 	PRIMARY KEY (id),
 	FOREIGN KEY(usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE,
-	FOREIGN KEY(equipamiento_id) REFERENCES equipamiento (id) ON DELETE SET NULL
+	FOREIGN KEY(equipamiento_id) REFERENCES equipamiento (id) ON DELETE SET NULL,
+	CONSTRAINT uq_actividad_fuente_externa UNIQUE (usuario_id, fuente_externa, id_externo)
 );
 
 CREATE TABLE IF NOT EXISTS canjes_stravacoins (
@@ -240,6 +243,7 @@ CREATE TABLE IF NOT EXISTS esfuerzos_segmento (
 	tiempo_segundos INTEGER NOT NULL,
 	velocidad_promedio_kmh FLOAT NOT NULL,
 	ritmo_promedio_min_km FLOAT,
+	validado_gps BOOLEAN NOT NULL,
 	fecha_esfuerzo DATETIME NOT NULL,
 	PRIMARY KEY (id),
 	FOREIGN KEY(segmento_id) REFERENCES segmentos (id) ON DELETE CASCADE,

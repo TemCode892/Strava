@@ -14,6 +14,19 @@ class ActividadService:
         self.repo = ActividadRepository(db)
 
     def crear(self, usuario_id: int, datos: CrearActividad) -> Actividad:
+        if datos.fuente_externa and datos.id_externo:
+            existente = (
+                self.db.query(Actividad)
+                .filter(
+                    Actividad.usuario_id == usuario_id,
+                    Actividad.fuente_externa == datos.fuente_externa,
+                    Actividad.id_externo == datos.id_externo,
+                )
+                .first()
+            )
+            if existente:
+                return existente
+
         if datos.equipamiento_id:
             equipo_repo = EquipamientoRepository(self.db)
             equipo = equipo_repo.obtener_por_id(datos.equipamiento_id)
@@ -41,6 +54,9 @@ class ActividadService:
             velocidad_promedio_kmh=velocidad,
             ritmo_promedio_min_km=ritmo,
             ruta_gps=[punto.model_dump() for punto in datos.ruta_gps] if datos.ruta_gps else None,
+            fuente_externa=datos.fuente_externa,
+            id_externo=datos.id_externo,
+            fecha_creacion=datos.fecha_actividad,
         )
         return self.repo.crear(actividad)
 

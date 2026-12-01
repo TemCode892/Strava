@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Column, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
 
 from src.db.connection import Base
@@ -38,6 +38,7 @@ class EsfuerzoSegmento(Base):
     tiempo_segundos = Column(Integer, nullable=False)
     velocidad_promedio_kmh = Column(Float, nullable=False)
     ritmo_promedio_min_km = Column(Float, nullable=True)
+    validado_gps = Column(Boolean, default=False, nullable=False)
     fecha_esfuerzo = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     segmento = relationship("Segmento", back_populates="esfuerzos")

@@ -35,6 +35,7 @@ class SegmentoRepository:
             self.db.query(EsfuerzoSegmento)
             .filter(EsfuerzoSegmento.segmento_id == segmento_id)
             .order_by(
+                EsfuerzoSegmento.validado_gps.desc(),
                 EsfuerzoSegmento.tiempo_segundos.asc(),
                 EsfuerzoSegmento.fecha_esfuerzo.asc(),
             )

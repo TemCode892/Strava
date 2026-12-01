@@ -33,4 +33,7 @@ API. Todas las cuentas/dispositivos deben configurar el mismo servidor.
 - `DATABASE_URL` debe apuntar a PostgreSQL. Las bases SQLite locales no se migran automáticamente.
 - Las fotos se guardan en el directorio local `backend\uploads`; un contenedor gratuito puede perderlas al reiniciarse o desplegarse. Para conservarlas, configura almacenamiento persistente o un servicio de objetos.
 - El checkout Premium solo se habilita cuando se agrega `MERCADOPAGO_ACCESS_TOKEN` como variable privada del servicio. MODO y Santander todavía necesitan una integración comercial propia.
+- `PUBLIC_APP_URL` debe apuntar a la misma URL HTTPS pública de Render para los retornos del checkout. El despliegue no incluye ni puede generar las credenciales de Mercado Pago.
 - La URL del APK debe ser HTTPS y accesible desde el teléfono. El valor `localhost` solo funciona dentro del propio dispositivo.
+- Health Connect requiere Android 8 (API 26) o superior. La sincronización solicita permiso explícito y solo importa entrenamientos con distancia y duración disponibles.
+- La búsqueda de sucursales usa datos comunitarios de OpenStreetMap; no garantiza que cada sede esté afiliada ni que la información haya sido verificada por la marca.

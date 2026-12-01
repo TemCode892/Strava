@@ -57,6 +57,7 @@ interface ApiActivity {
   distancia_metros: number;
   duracion_segundos: number;
   fecha_creacion: string;
+  ruta_gps?: { lat: number; lon: number; elapsed_seconds?: number | null }[] | null;
   foto_url?: string | null;
   kudos_count?: number;
   comentarios_count?: number;
@@ -149,7 +150,7 @@ interface ActivityDraft {
   sport: string;
   distanceKm: number;
   durationSeconds: number;
-  route: { lat: number; lon: number }[];
+  route: { lat: number; lon: number; elapsed_seconds?: number }[];
   source: "strava_actividad" | "registro_manual";
   photo?: File | null;
 }
@@ -233,6 +234,7 @@ function mapActivity(item: ApiActivity): Activity {
       : null,
     kudos: item.kudos_count || 0,
     comentariosCount: item.comentarios_count || 0,
+    rutaGPS: item.ruta_gps || null,
   };
 }
 

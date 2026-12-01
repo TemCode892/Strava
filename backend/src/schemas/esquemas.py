@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 
 class CrearUsuario(BaseModel):
@@ -53,6 +53,7 @@ class PuntoGPS(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
     ele: Optional[float] = None
+    elapsed_seconds: Optional[float] = Field(default=None, ge=0)
 
 
 class CrearActividad(BaseModel):
@@ -78,6 +79,18 @@ class CrearActividad(BaseModel):
     calorias: Optional[int] = Field(default=None, ge=0)
     ruta_gps: Optional[list[PuntoGPS]] = None
     equipamiento_id: Optional[int] = None
+    fuente_externa: Optional[Literal["health_connect"]] = None
+    id_externo: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    fecha_actividad: Optional[datetime] = None
+
+    @model_validator(mode="after")
+    def validar_fuente_externa(self):
+        if self.fuente_externa:
+            if not self.id_externo or not self.fecha_actividad:
+                raise ValueError("La fuente externa requiere un identificador y una fecha")
+        elif self.id_externo or self.fecha_actividad:
+            raise ValueError("Solo se permite una fecha externa con una fuente externa")
+        return self
 
 
 class RespuestaActividad(BaseModel):

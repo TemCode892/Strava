@@ -61,6 +61,7 @@ export interface Activity {
   foto: string | null;
   kudos: number;
   comentariosCount: number;
+  rutaGPS?: { lat: number; lon: number; elapsed_seconds?: number | null }[] | null;
 }
 
 export interface Wallet {

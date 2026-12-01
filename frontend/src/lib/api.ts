@@ -1,11 +1,7 @@
-const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL;
 const defaultApiBaseUrl = (
-  configuredApiUrl !== undefined
-    ? configuredApiUrl
-    : process.env.NODE_ENV === "production"
-      ? ""
-      : "http://localhost:8000"
-).trim().replace(/\/$/, "");
+  process.env.NEXT_PUBLIC_API_URL?.trim()
+  || "https://strava-92n1.onrender.com"
+).replace(/\/$/, "");
 
 export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {

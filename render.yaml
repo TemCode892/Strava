@@ -19,3 +19,7 @@ services:
         value: "10000"
       - key: PREMIUM_TRIAL_DAYS
         value: "7"
+      - key: PUBLIC_APP_URL
+        value: https://strava-92n1.onrender.com
+      - key: MERCADOPAGO_ACCESS_TOKEN
+        sync: false

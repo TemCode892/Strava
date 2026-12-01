@@ -3,18 +3,19 @@
 import { useMemo, useState } from "react";
 import { Coins, ExternalLink, MapPin, Search, ShieldCheck, Ticket } from "lucide-react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { EmptyState, PageTitle, SectionTitle } from "../components/Ui";
 import { useAppState } from "../context/AppStateContext";
 import { COIN_BENEFIT_BRANDS, COIN_BENEFIT_CATEGORIES, type CoinBenefitCategory } from "../data/coin-benefits";
 import type { Redemption, Reward } from "../types/app";
+import type { StoreLocationPoint } from "../components/StoreLocationsMap";
 
 type RewardCategory = "Locales" | "Premios" | "Online" | "Entradas" | "Servicios" | "Experiencias";
 const categories: RewardCategory[] = ["Locales", "Premios", "Online", "Entradas", "Servicios", "Experiencias"];
-const sampleRewards: Reward[] = [
-  { id: -1, comercioId: -1, comercio: "Café de Barrio", titulo: "Café de filtro", descripcion: "Una bebida caliente en locales adheridos.", categoria: "Locales", costo: 10, latitud: null, longitud: null, esMock: true },
-  { id: -2, comercioId: -2, comercio: "Club Activo", titulo: "Clase de movilidad", descripcion: "Una clase de recuperación para deportistas.", categoria: "Servicios", costo: 20, latitud: null, longitud: null, esMock: true },
-  { id: -3, comercioId: -3, comercio: "Cine Local", titulo: "Entrada de cine", descripcion: "Beneficio de muestra. No disponible para canje.", categoria: "Entradas", costo: 35, latitud: null, longitud: null, esMock: true },
-];
+const StoreLocationsMap = dynamic(() => import("../components/StoreLocationsMap"), {
+  ssr: false,
+  loading: () => <div className="muted-panel">Cargando mapa…</div>,
+});
 
 function getLocation(): Promise<{ latitude: number; longitude: number }> {
   return new Promise((resolve, reject) => {
@@ -32,7 +33,7 @@ function getLocation(): Promise<{ latitude: number; longitude: number }> {
 
 export function RewardsPage({ onBack }: { onBack: () => void }) {
   const router = useRouter();
-  const { wallet, rewards, redemptions, redeem, reportError } = useAppState();
+  const { wallet, rewards, redemptions, redeem, requestApi, refresh, reportError } = useAppState();
   const [category, setCategory] = useState<RewardCategory>("Locales");
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortBy, setSortBy] = useState<"Recomendados" | "Menor costo" | "Mayor costo">("Recomendados");
@@ -43,16 +44,20 @@ export function RewardsPage({ onBack }: { onBack: () => void }) {
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
   const [mapLocation, setMapLocation] = useState("");
   const [showBrandMap, setShowBrandMap] = useState(false);
+  const [storeLocations, setStoreLocations] = useState<StoreLocationPoint[]>([]);
+  const [locationsSource, setLocationsSource] = useState("");
+  const [loadingLocations, setLoadingLocations] = useState(false);
+  const [syncingHealth, setSyncingHealth] = useState(false);
+  const [healthSyncMessage, setHealthSyncMessage] = useState("");
   const selectedBrand = COIN_BENEFIT_BRANDS.find((brand) => brand.id === selectedBrandId) || null;
-  const catalog = rewards.length ? rewards : sampleRewards;
   const filtered = useMemo(() => {
-    const categoryMatches = catalog.filter((reward) =>
+    const categoryMatches = rewards.filter((reward) =>
       category === "Locales"
         ? reward.categoria.toLocaleLowerCase().includes("cafe") || reward.categoria.toLocaleLowerCase().includes("gastr")
         : reward.categoria.toLocaleLowerCase().includes(category.toLocaleLowerCase()),
     );
     return [...categoryMatches].sort((a, b) => sortBy === "Menor costo" ? a.costo - b.costo : sortBy === "Mayor costo" ? b.costo - a.costo : a.comercio.localeCompare(b.comercio));
-  }, [catalog, category, sortBy]);
+  }, [rewards, category, sortBy]);
 
   const handleRedeem = async (reward: Reward) => {
     if (reward.esMock) return;
@@ -68,11 +73,116 @@ export function RewardsPage({ onBack }: { onBack: () => void }) {
     }
   };
 
+  const syncHealthConnect = async () => {
+    setSyncingHealth(true);
+    setHealthSyncMessage("");
+    try {
+      const { Capacitor } = await import("@capacitor/core");
+      if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
+        throw new Error("La sincronización con Health Connect requiere la aplicación Android.");
+      }
+
+      const { Health } = await import("@capgo/capacitor-health");
+      const availability = await Health.isAvailable();
+      if (!availability.available) {
+        throw new Error(availability.reason || "Health Connect no está disponible en este dispositivo.");
+      }
+      const authorization = await Health.requestAuthorization({ read: ["workouts"] });
+      if (!authorization.readAuthorized.includes("workouts")) {
+        throw new Error("No se concedió permiso para leer entrenamientos de Health Connect.");
+      }
+
+      const endDate = new Date();
+      const startDate = new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+      const workouts = [];
+      let anchor: string | undefined;
+      do {
+        const page = await Health.queryWorkouts({
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+          limit: 100,
+          anchor,
+        });
+        workouts.push(...page.workouts);
+        anchor = page.anchor || undefined;
+      } while (anchor);
+
+      const sportByType: Record<string, string> = {
+        running: "correr",
+        cycling: "ciclismo",
+        walking: "caminata",
+        hiking: "senderismo",
+        swimming: "natacion",
+        swimmingPool: "natacion",
+        swimmingOpenWater: "natacion",
+        rowing: "remo",
+        kayaking: "kayak",
+      };
+      let synced = 0;
+      let skipped = 0;
+      for (const workout of workouts) {
+        if (!workout.totalDistance || workout.totalDistance <= 0 || !workout.duration || workout.duration <= 0) {
+          skipped += 1;
+          continue;
+        }
+        const externalId = workout.platformId
+          || [workout.sourceId || workout.sourceName || "Health Connect", workout.workoutType, workout.startDate, workout.endDate].join(":");
+        await requestApi("/api/actividades/", {
+          method: "POST",
+          body: {
+            titulo: `Health Connect · ${workout.workoutType}`,
+            descripcion: `Importada desde ${workout.sourceName || "Health Connect"}.`,
+            tipo_deporte: sportByType[workout.workoutType] || "entrenamiento",
+            distancia_metros: Math.round(workout.totalDistance),
+            duracion_segundos: Math.max(1, Math.round(workout.duration)),
+            fecha_actividad: workout.startDate,
+            fuente_externa: "health_connect",
+            id_externo: externalId,
+          },
+        });
+        synced += 1;
+      }
+
+      await requestApi("/api/stravacoins/sincronizar-distancia", {
+        method: "POST",
+        body: {
+          distancia_total_metros_dia: 0,
+          minutos_actividad_reportados: 1,
+          fuente_datos: "health_connect",
+        },
+      });
+      await refresh();
+      setHealthSyncMessage(`${synced} entrenamientos sincronizados${skipped ? `; ${skipped} sin distancia se omitieron` : ""}.`);
+    } catch (error) {
+      reportError(error instanceof Error ? error.message : "No se pudieron sincronizar los entrenamientos.");
+    } finally {
+      setSyncingHealth(false);
+    }
+  };
+
+  const searchBrandLocations = async () => {
+    if (!selectedBrand) return;
+    setLoadingLocations(true);
+    setStoreLocations([]);
+    try {
+      const params = new URLSearchParams({
+        marca: selectedBrand.name,
+        ciudad: mapLocation.trim() || "Buenos Aires, Argentina",
+      });
+      const result = await requestApi<{ fuente: string; ubicaciones: StoreLocationPoint[] }>(
+        `/api/ubicaciones/marcas?${params.toString()}`,
+      );
+      setStoreLocations(result.ubicaciones);
+      setLocationsSource(result.fuente);
+      setShowBrandMap(true);
+    } catch (error) {
+      reportError(error instanceof Error ? `No se pudieron buscar las ubicaciones: ${error.message}` : "No se pudieron buscar las ubicaciones.");
+    } finally {
+      setLoadingLocations(false);
+    }
+  };
+
   if (selectedBrand) {
-    const location = mapLocation.trim() || "Argentina";
-    const mapQuery = `${selectedBrand.locationQuery || `${selectedBrand.name} ${selectedBrand.category} tiendas`} ${location}`;
-    const mapUrl = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed`;
-    const mapSearchUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
     const websiteUrl = selectedBrand.website
       || `https://www.google.com/search?q=${encodeURIComponent(`${selectedBrand.name} ${selectedBrand.category} Argentina sitio oficial`)}`;
     return (
@@ -89,12 +199,20 @@ export function RewardsPage({ onBack }: { onBack: () => void }) {
         <section className="dark-card brand-location-card">
           <SectionTitle>Ubicaciones</SectionTitle>
           <label className="search-field"><Search size={16} /><span className="sr-only">Ciudad o zona para buscar tiendas</span><input value={mapLocation} onChange={(event) => setMapLocation(event.target.value)} placeholder="Ciudad o zona (opcional)" /></label>
-          <button type="button" className="button-outline brand-map-button" onClick={() => setShowBrandMap(true)}><MapPin size={15} /> Ver sedes y tiendas en el mapa</button>
+          <button type="button" className="button-outline brand-map-button" disabled={loadingLocations} onClick={() => void searchBrandLocations()}><MapPin size={15} /> {loadingLocations ? "Buscando…" : "Buscar sedes y tiendas"}</button>
           {showBrandMap && (
             <div className="brand-map-wrap">
-              <iframe title={`Mapa de ubicaciones de ${selectedBrand.name}`} src={mapUrl} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
-              <a className="text-action" href={mapSearchUrl} target="_blank" rel="noopener noreferrer">Abrir resultados en Google Maps <ExternalLink size={13} /></a>
-              <small>Las ubicaciones se consultan en Google Maps. Confirma con cada local la disponibilidad de productos.</small>
+              {storeLocations.length ? (
+                <>
+                  <StoreLocationsMap locations={storeLocations} />
+                  <ul className="store-location-list">
+                    {storeLocations.map((location) => (
+                      <li key={location.url_mapa}><strong>{location.nombre}</strong><span>{location.direccion}</span><a href={location.url_mapa} target="_blank" rel="noopener noreferrer">Abrir mapa <ExternalLink size={13} /></a></li>
+                    ))}
+                  </ul>
+                </>
+              ) : <EmptyState title="No se encontraron ubicaciones" text="No hay tiendas con datos cartográficos para esta búsqueda. No se muestran ubicaciones inventadas." />}
+              <small>Fuente: {locationsSource || "OpenStreetMap"}. Los datos cartográficos pueden no estar verificados por la marca; confirma la sede antes de visitarla.</small>
             </div>
           )}
         </section>
@@ -131,7 +249,7 @@ export function RewardsPage({ onBack }: { onBack: () => void }) {
       <div className="chip-row">
         {categories.map((item) => <button type="button" className={`filter-chip ${category === item ? "selected" : ""}`} key={item} onClick={() => setCategory(item)}>{item}</button>)}
       </div>
-      <div className="section-title-row"><div><h2>Beneficios disponibles</h2><p className="subtle-copy">{rewards.length ? "Catálogo conectado al backend" : "Ejemplos visuales; no disponibles para canje"}</p></div><button type="button" className="button-outline compact" onClick={() => { setSortDraft(sortBy); setFilterOpen(true); }}>Filtros</button></div>
+      <div className="section-title-row"><div><h2>Beneficios disponibles</h2><p className="subtle-copy">{rewards.length ? "Catálogo conectado al backend" : "Catálogo real; se mostrará cuando haya beneficios cargados"}</p></div><button type="button" className="button-outline compact" onClick={() => { setSortDraft(sortBy); setFilterOpen(true); }}>Filtros</button></div>
       {filtered.length === 0 ? <EmptyState title="No hay recompensas en esta categoría" text="Revisa otra categoría o vuelve más adelante." /> : (
         <div className="page-stack compact-stack">
           {filtered.map((reward) => (
@@ -150,8 +268,11 @@ export function RewardsPage({ onBack }: { onBack: () => void }) {
       </section>
       <section className="dark-card reward-rules">
         <SectionTitle>Origen y validación</SectionTitle>
-        <p>Se consideran actividades multideporte registradas. El servidor valida distancia y velocidad para reducir registros no plausibles.</p>
-        <div className="chip-row"><span className="filter-chip">Apple Health</span><span className="filter-chip">Health Connect</span><span className="filter-chip">Garmin</span><span className="filter-chip">Actividad GPS</span></div>
+        <p>Las monedas se calculan en el servidor a partir de actividades GPS registradas o entrenamientos importados desde Health Connect.</p>
+        <div className="chip-row"><span className="filter-chip">Health Connect</span><span className="filter-chip">Actividad GPS</span></div>
+        <button type="button" className="button-outline" disabled={syncingHealth} onClick={() => void syncHealthConnect()}>{syncingHealth ? "Sincronizando entrenamientos…" : "Importar desde Health Connect"}</button>
+        {healthSyncMessage && <p role="status">{healthSyncMessage}</p>}
+        <a className="text-action" href="/privacypolicy.html" target="_blank" rel="noopener noreferrer">Política de privacidad de datos de salud <ExternalLink size={13} /></a>
       </section>
       <section>
         <SectionTitle>Mis movimientos</SectionTitle>
