@@ -1,36 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Strava frontend
 
-## Getting Started
+## Ejecutar en local
 
-First, run the development server:
+Inicia el backend FastAPI en el puerto 8000 y luego ejecuta:
 
-```bash
+```powershell
+cd frontend
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre `http://localhost:3000`. Inicia sesión o crea una cuenta. Las pantallas
+consultan los datos del backend; una cuenta nueva empieza sin actividades ni
+saldo inventados.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+La URL predeterminada de la API local es `http://localhost:8000`. Puedes
+configurar `NEXT_PUBLIC_API_URL` en `frontend/.env.local`; las variables
+necesarias están documentadas en `.env.example`. El backend debe permitir el
+origen del frontend mediante `ORIGENES_CORS`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Funciones conectadas y límites
 
-## Learn More
+- Registro, inicio de sesión, perfiles, seguimiento, actividades, equipamiento,
+  billetera, canjes y ranking usan la API FastAPI.
+- Las actividades manuales y GPS se guardan en la API. El GPS requiere permisos
+  de ubicación; en Android el seguimiento usa el servicio nativo en segundo
+  plano y muestra su notificación persistente.
+- Las fotos JPEG, PNG y WebP (máximo 10 MB) se suben a
+  `/api/actividades/{actividad_id}/foto` y se sirven desde `/uploads`.
+- Calendario, estadísticas y progreso se calculan con actividades reales.
+- Los mapas se basan en OpenStreetMap; la búsqueda usa Nominatim y las rutas
+  calculadas usan el servicio público OSRM. Esos servicios pueden limitar
+  peticiones y no ofrecen un SLA de producción.
+- Rutas, favoritos, clubes, retos, eventos, inscripciones, mensajes y
+  notificaciones se guardan en la API. Para sincronizar varias cuentas y
+  dispositivos, todos deben usar el mismo backend conectado a PostgreSQL.
+- Los mensajes se actualizan entre dispositivos mediante consultas cada cuatro
+  segundos. No hay WebSockets ni notificaciones push.
+- Segmentos y clasificaciones se consultan desde la API. Los tiempos declarados
+  por atletas aún no se validan automáticamente con GPS.
+- El catálogo de recompensas y canjes viene del backend. El directorio de marcas
+  es informativo; no confirma descuentos ni acuerdos comerciales.
+- Premium muestra beneficios, precio y prueba de 7 días. Mercado Pago requiere
+  configurar `MERCADOPAGO_ACCESS_TOKEN` como secreto del backend. MODO y
+  Santander siguen pendientes de integración y credenciales comerciales.
+- El QR escaneable abre un perfil público con datos básicos. Para escanearlo
+  desde otro teléfono, la app necesita una URL HTTPS pública.
 
-To learn more about Next.js, take a look at the following resources:
+## Aplicación Android
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+El frontend se exporta como sitio estático y se empaqueta con Capacitor. Para
+generar un APK de depuración desde Windows:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Instala Android Studio con Android SDK Platform 35 o superior y configura
+   una URL HTTPS accesible desde el teléfono. `localhost` apunta al teléfono,
+   no al PC.
+2. Desde `frontend`, define la URL antes de compilar:
 
-## Deploy on Vercel
+   ```powershell
+   $env:NEXT_PUBLIC_API_URL="https://tu-servicio.example"
+   $env:NEXT_PUBLIC_APP_URL="https://tu-servicio.example"
+   npm run android:apk
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+3. El APK queda en
+   `frontend\android\app\build\outputs\apk\debug\app-debug.apk`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Si no preconfiguraste la URL en la compilación, el APK permite ingresar la URL
+HTTPS del servidor desde la pantalla de acceso. Usa la misma URL en cada
+dispositivo.
+
+El APK de depuración es instalable para pruebas, pero no está firmado para
+publicarlo en Play Store. Las restricciones de batería del fabricante Samsung
+pueden afectar el GPS en segundo plano.
+
+## Publicación y varios dispositivos
+
+Consulta [`DEPLOYMENT.md`](../DEPLOYMENT.md) para publicar la web y API con
+`Dockerfile` y `render.yaml`. El repositorio no puede crear una URL pública por
+sí solo: se necesita una cuenta de hosting y configurar una base PostgreSQL
+compartida. Las bases SQLite locales no se migran automáticamente; las fotos
+requieren almacenamiento persistente para sobrevivir a despliegues.
+
+No guardes credenciales ni secretos en variables `NEXT_PUBLIC_*`.

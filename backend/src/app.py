@@ -1,21 +1,148 @@
+import os
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import inspect, text
 
-from src.middlewares.error_middleware import app_error_handler
-from src.routers import auth_router, user_router, pasajero_router, conductores_router
-from src.utils.errors import AppError
+from src.db.connection import Base, engine
+from src.db.models.actividad_model import Actividad
+from src.db.models.comunidad_model import (
+    Club,
+    MiembroClub,
+    ParticipacionReto,
+    Reto,
+    RutaPlanificada,
+    RutaGuardada,
+)
+from src.db.models.equipamiento_model import Equipamiento
+from src.db.models.evento_model import EventoComunidad, InscripcionEvento
+from src.db.models.mensaje_model import MensajeDirecto
+from src.db.models.premium_model import PlanPremium, SuscripcionPremium
+from src.db.models.notificacion_model import Notificacion
+from src.db.models.segmento_model import EsfuerzoSegmento, Segmento
+from src.db.models.social_model import Comentario, Kudo, Seguidor
+from src.db.models.stravacoins_model import (
+    CanjeStravaCoins,
+    ComercioAdherido,
+    LoteStravaCoins,
+    RegistroDistanciaDiaria,
+    RecompensaComercio,
+)
+from src.db.models.usuario_model import Usuario
+from src.routers import (
+    actividad_router,
+    autenticacion_router,
+    comunidad_router,
+    equipamiento_router,
+    eventos_router,
+    mensajes_router,
+    premium_router,
+    notificacion_router,
+    segmento_router,
+    social_router,
+    stravacoins_router,
+    usuario_router,
+)
 
-app = FastAPI(title="Initial Structure API")
+MODELOS = (
+    Usuario,
+    Actividad,
+    Equipamiento,
+    Comentario,
+    Kudo,
+    Seguidor,
+    Notificacion,
+    EsfuerzoSegmento,
+    Segmento,
+    Club,
+    MiembroClub,
+    ParticipacionReto,
+    Reto,
+    RutaPlanificada,
+    RutaGuardada,
+    EventoComunidad,
+    InscripcionEvento,
+    MensajeDirecto,
+    PlanPremium,
+    SuscripcionPremium,
+    CanjeStravaCoins,
+    ComercioAdherido,
+    LoteStravaCoins,
+    RegistroDistanciaDiaria,
+    RecompensaComercio,
+)
 
-app.add_exception_handler(AppError, app_error_handler)
+Base.metadata.create_all(
+    bind=engine,
+    tables=[modelo.__table__ for modelo in MODELOS],
+)
 
-app.include_router(user_router.router, prefix="/api")
-app.include_router(auth_router.router, prefix="/api")
-app.include_router(pasajero_router.router, prefix="/api")
-app.include_router(conductores_router.router, prefix="/api")
-# TODO: registrar product_router cuando se implemente
-# app.include_router(product_router.router, prefix="/api")
+columnas_actividad = {
+    columna["name"] for columna in inspect(engine).get_columns("actividades")
+}
+if "foto_url" not in columnas_actividad:
+    with engine.begin() as conexion:
+        conexion.execute(
+            text("ALTER TABLE actividades ADD COLUMN foto_url VARCHAR(500)")
+        )
+
+app = FastAPI(
+    title="Strava Clone API",
+    description="API de actividades, fotos, equipamiento, segmentos, comunidad, retos, rutas y StravaCoins.",
+    version="3.0.0",
+)
+
+UPLOADS_DIR = Path(__file__).resolve().parent.parent / "uploads"
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount(
+    "/uploads",
+    StaticFiles(directory=str(UPLOADS_DIR)),
+    name="uploads",
+)
+
+origenes = [
+    origen.strip()
+    for origen in os.getenv(
+        "ORIGENES_CORS",
+        "http://localhost:3000,http://127.0.0.1:3000,"
+        "http://localhost:5173,http://127.0.0.1:5173,https://localhost",
+    ).split(",")
+    if origen.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origenes,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(autenticacion_router.router)
+app.include_router(usuario_router.router)
+app.include_router(actividad_router.router)
+app.include_router(equipamiento_router.router)
+app.include_router(social_router.router)
+app.include_router(notificacion_router.router)
+app.include_router(segmento_router.router)
+app.include_router(comunidad_router.router)
+app.include_router(eventos_router.router)
+app.include_router(mensajes_router.router)
+app.include_router(premium_router.router)
+app.include_router(stravacoins_router.router)
 
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend" / "out"
+if FRONTEND_DIR.is_dir():
+    app.mount(
+        "/",
+        StaticFiles(directory=str(FRONTEND_DIR), html=True),
+        name="frontend",
+    )

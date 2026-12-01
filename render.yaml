@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: stravacoins
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: CLAVE_SECRETA_JWT
+        generateValue: true
+      - key: ORIGENES_CORS
+        value: https://localhost,capacitor://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173
+      - key: PREMIUM_PRICE_ARS
+        value: "10000"
+      - key: PREMIUM_TRIAL_DAYS
+        value: "7"
