@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -138,19 +137,9 @@ app.mount(
     name="uploads",
 )
 
-origenes = [
-    origen.strip()
-    for origen in os.getenv(
-        "ORIGENES_CORS",
-        "http://localhost:3000,http://127.0.0.1:3000,"
-        "http://localhost:5173,http://127.0.0.1:5173,https://localhost",
-    ).split(",")
-    if origen.strip()
-]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origenes,
+    allow_origins=["*"],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
