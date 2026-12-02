@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal, Optional
 
 from pydantic import BaseModel, EmailStr, Field, model_validator
@@ -88,8 +88,10 @@ class CrearActividad(BaseModel):
         if self.fuente_externa:
             if not self.id_externo or not self.fecha_actividad:
                 raise ValueError("La fuente externa requiere un identificador y una fecha")
-        elif self.id_externo or self.fecha_actividad:
-            raise ValueError("Solo se permite una fecha externa con una fuente externa")
+        elif self.id_externo:
+            raise ValueError("El identificador externo requiere una fuente externa")
+        elif self.fecha_actividad and self.fecha_actividad.date() > datetime.now(timezone.utc).date():
+            raise ValueError("La fecha de una actividad manual no puede ser futura")
         return self
 
 

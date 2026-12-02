@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.stravacoins.app",
-  appName: "StravaCoins",
+  appName: "Kino",
   webDir: "out",
   android: {
     useLegacyBridge: true,

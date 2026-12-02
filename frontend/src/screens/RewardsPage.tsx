@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { EmptyState, PageTitle, SectionTitle } from "../components/Ui";
 import { useAppState } from "../context/AppStateContext";
 import { COIN_BENEFIT_BRANDS, COIN_BENEFIT_CATEGORIES, type CoinBenefitCategory } from "../data/coin-benefits";
+import { getCurrentCoordinates } from "../lib/location";
 import type { Redemption, Reward } from "../types/app";
 import type { StoreLocationPoint } from "../components/StoreLocationsMap";
 
@@ -16,20 +17,6 @@ const StoreLocationsMap = dynamic(() => import("../components/StoreLocationsMap"
   ssr: false,
   loading: () => <div className="muted-panel">Cargando mapa…</div>,
 });
-
-function getLocation(): Promise<{ latitude: number; longitude: number }> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Este dispositivo no ofrece geolocalización."));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
-      (error) => reject(new Error(`No se pudo validar la ubicación: ${error.message}`)),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
-    );
-  });
-}
 
 export function RewardsPage({ onBack }: { onBack: () => void }) {
   const router = useRouter();
@@ -63,7 +50,7 @@ export function RewardsPage({ onBack }: { onBack: () => void }) {
     if (reward.esMock) return;
     setBusyId(reward.id);
     try {
-      const location = await getLocation();
+      const location = await getCurrentCoordinates();
       const result = await redeem(reward, location.latitude, location.longitude);
       setTicket(result);
     } catch (error) {
@@ -222,12 +209,12 @@ export function RewardsPage({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="page-stack">
-      <PageTitle title="StravaCoins" subtitle="Recompensas y comercios adheridos." onBack={onBack} />
+      <PageTitle title="KinoCoins" subtitle="Recompensas y comercios adheridos." onBack={onBack} />
       <section className="wallet-card">
         <div className="wallet-card-heading"><span><Coins size={19} /> BILLETERA</span><strong>{wallet.saldo_disponible} <small>SC</small></strong></div>
         <p>Créditos de consumo de la aplicación; no son criptomoneda ni efectivo.</p>
         <div className="wallet-progress"><span style={{ width: `${Math.min(100, ((wallet.saldo_disponible % 1) * 100))}%` }} /></div>
-        <small>1 StravaCoin cada 5 km válidos · sin tope diario</small>
+        <small>1 KinoCoin cada 5 km válidos · sin tope diario</small>
       </section>
       <section>
         <SectionTitle>Beneficios por marca</SectionTitle>
@@ -255,7 +242,7 @@ export function RewardsPage({ onBack }: { onBack: () => void }) {
           {filtered.map((reward) => (
             <article className="dark-card reward-card" key={`${reward.comercioId}-${reward.id}`}>
               <div className="reward-logo">{reward.comercio.slice(0, 1)}</div>
-              <div className="reward-copy"><span className="eyebrow">{reward.comercio} {reward.esMock && "· MUESTRA"}</span><h3>{reward.titulo}</h3><p>{reward.descripcion}</p><span className="reward-cost"><Coins size={15} /> {reward.costo} StravaCoins</span></div>
+              <div className="reward-copy"><span className="eyebrow">{reward.comercio} {reward.esMock && "· MUESTRA"}</span><h3>{reward.titulo}</h3><p>{reward.descripcion}</p><span className="reward-cost"><Coins size={15} /> {reward.costo} KinoCoins</span></div>
               <button type="button" className="button-primary compact" disabled={reward.esMock || wallet.saldo_disponible < reward.costo || !wallet.puede_canjear_hoy || busyId === reward.id} onClick={() => void handleRedeem(reward)}>{reward.esMock ? "Muestra" : busyId === reward.id ? "Validando…" : wallet.saldo_disponible >= reward.costo ? "Canjear" : "Saldo insuficiente"}</button>
             </article>
           ))}

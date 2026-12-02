@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Activity, ArrowRight, LoaderCircle } from "lucide-react";
+import { ArrowRight, LoaderCircle } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { useAppState } from "../context/AppStateContext";
 import { getApiBaseUrl, saveApiBaseUrl } from "../lib/api";
@@ -73,7 +73,7 @@ export function AuthPage() {
 
   return (
     <main className="auth-page">
-      <div className="auth-brand"><Activity size={21} /><span>STRAVA</span></div>
+      <div className="auth-brand"><span className="auth-brand-mark" aria-hidden="true" /><span>KINO</span></div>
       <section className="auth-card">
         <p className="eyebrow">MUÉVETE A TU MANERA</p>
         <h1>{mode === "login" ? "Bienvenido de nuevo" : "Crea tu cuenta"}</h1>
@@ -141,7 +141,7 @@ export function AuthPage() {
         )}
         {mode === "register" && <p className="auth-footnote">Al crear tu cuenta, actividades, kilómetros, seguidores y saldo comienzan en cero.</p>}
       </section>
-      <p className="auth-legal">Strava · Actividad, comunidad y retos</p>
+      <p className="auth-legal">Kino · Actividad, comunidad y retos</p>
     </main>
   );
 }

@@ -102,7 +102,7 @@ export function SearchPage({ onBack, navigate }: { onBack: () => void; navigate:
         {(["Amigos", "Clubes"] as SearchSection[]).map((item) => <button type="button" className={section === item ? "selected" : ""} key={item} onClick={() => { setSection(item); setPage(1); setQuery(""); }}>{item}</button>)}
       </div>
 
-      <label className="search-field"><Search size={17} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder={section === "Clubes" ? "Encuentra un club..." : "Buscar en Strava"} /></label>
+      <label className="search-field"><Search size={17} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder={section === "Clubes" ? "Encuentra un club..." : "Buscar en Kino"} /></label>
 
       {section === "Amigos" && (
         <div className="segmented-control small-tabs">
@@ -159,7 +159,7 @@ export function SearchPage({ onBack, navigate }: { onBack: () => void; navigate:
                 return (
                   <article className="dark-card person-row" key={athlete.id}>
                     <div className="avatar">{athlete.nombre.slice(0, 1)}</div>
-                    <div className="person-copy"><strong>{athlete.nombre} {athlete.apellido}</strong><span>{athlete.ciudad || "Comunidad Strava"}</span></div>
+                    <div className="person-copy"><strong>{athlete.nombre} {athlete.apellido}</strong><span>{athlete.ciudad || "Comunidad Kino"}</span></div>
                     {friendSection === "Contactos"
                       ? <button className="button-outline compact" type="button" onClick={() => navigate("mensajes")}>Mensaje</button>
                       : <button className="button-primary compact" type="button" disabled={busyId === athlete.id} onClick={() => void follow(athlete.id)}><UserPlus size={14} /> Seguir</button>}

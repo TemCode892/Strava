@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { Check, Crosshair, LocateFixed, Map as MapIcon, Pause, Play, Settings, Square } from "lucide-react";
 import type { BackgroundGeolocationPlugin, Location } from "@capacitor-community/background-geolocation";
@@ -7,6 +8,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { useAppState } from "../context/AppStateContext";
 import { SPORTS } from "../data/fixtures";
+import { requestPreciseLocationPermission } from "../lib/location";
 import type { SportId } from "../types/app";
 
 type RecordingStatus = "idle" | "recording" | "paused";
@@ -22,6 +24,11 @@ interface GpsPoint {
 }
 
 const backgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");
+const DEFAULT_MAP_CENTER: [number, number] = [-34.6037, -58.3816];
+const RealRouteMap = dynamic(
+  () => import("../components/RealRouteMap").then((module) => module.RealRouteMap),
+  { ssr: false, loading: () => <div className="map-loading">Cargando mapa…</div> },
+);
 
 function distanceBetween(a: GpsPoint, b: GpsPoint): number {
   const radians = (value: number) => value * Math.PI / 180;
@@ -133,13 +140,14 @@ export function RecordPage({ onOpenMaps }: { onOpenMaps: () => void }) {
 
   const startGpsWatch = async () => {
     if (Capacitor.isNativePlatform()) {
+    await requestPreciseLocationPermission();
     const notificationPermission = await LocalNotifications.requestPermissions();
     if (notificationPermission.display !== "granted") {
       throw new Error("Concede permiso para las notificaciones y permitir el GPS en segundo plano.");
     }
     nativeWatchId.current = await backgroundGeolocation.addWatcher({
       backgroundMessage: "El registro GPS continúa activo hasta finalizar la actividad.",
-      backgroundTitle: "StravaCoins: registro GPS",
+      backgroundTitle: "Kino: registro GPS",
       requestPermissions: true,
       stale: false,
       distanceFilter: 0,
@@ -259,31 +267,26 @@ export function RecordPage({ onOpenMaps }: { onOpenMaps: () => void }) {
     }
   };
 
-  const path = (() => {
-    if (points.length < 2) return "";
-    const latitudes = points.map((point) => point.lat);
-    const longitudes = points.map((point) => point.lon);
-    const minLat = Math.min(...latitudes);
-    const maxLat = Math.max(...latitudes);
-    const minLon = Math.min(...longitudes);
-    const maxLon = Math.max(...longitudes);
-    const latSpan = maxLat - minLat || 1;
-    const lonSpan = maxLon - minLon || 1;
-    return points.map((point, index) => {
-      const x = 20 + ((point.lon - minLon) / lonSpan) * 300;
-      const y = 20 + ((maxLat - point.lat) / latSpan) * 200;
-      return `${index === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    }).join(" ");
-  })();
   const pace = distanceMeters > 0 ? (seconds / 60) / (distanceMeters / 1000) : 0;
+  const lastPoint = points[points.length - 1];
+  const mapCenter: [number, number] = lastPoint
+    ? [lastPoint.lat, lastPoint.lon]
+    : DEFAULT_MAP_CENTER;
+  const routePoints = points.map(({ lat, lon }) => ({ lat, lon }));
+  const routes = routePoints.length > 1 ? [{ id: -1, points: routePoints }] : [];
 
   return (
     <div className="record-screen">
       <div className="record-map">
-        <div className="map-grid" />
-        <svg viewBox="0 0 340 240" className="map-route-svg" aria-label="Mapa de grabación">
-          {path && <path d={path} className="map-route-line" />}
-        </svg>
+        <div className="record-map-canvas">
+          <RealRouteMap
+            center={mapCenter}
+            routes={routes}
+            activeRouteId={routes.length ? -1 : null}
+            userLocation={lastPoint ? mapCenter : null}
+            followUser={status === "recording"}
+          />
+        </div>
         <div className="record-topbar">
           <button type="button" className="record-circle" onClick={() => setExpanded((value) => !value)} aria-label="Contraer controles">⌄</button>
           <span className="record-trial-label">VISTA PREVIA LIMITADA</span>

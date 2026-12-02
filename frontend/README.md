@@ -1,4 +1,4 @@
-# Strava frontend
+# Kino frontend
 
 ## Ejecutar en local
 
@@ -21,6 +21,12 @@ configurar `NEXT_PUBLIC_API_URL` y `NEXT_PUBLIC_APP_URL` en
 `http://localhost:8000`. El backend debe permitir el origen del frontend
 mediante `ORIGENES_CORS`.
 
+## Identidad visual
+
+La imagen original de Kino está en `public/kino-icon-original.png`. El favicon
+web y los iconos mipmap/adaptativos de Android se generan desde esa imagen. La
+paleta global está definida al inicio de `app/globals.css`.
+
 ## Funciones conectadas y límites
 
 - Registro, inicio de sesión, perfiles, seguimiento, actividades, equipamiento,
@@ -31,12 +37,18 @@ mediante `ORIGENES_CORS`.
 - Las fotos JPEG, PNG y WebP (máximo 10 MB) se suben a
   `/api/actividades/{actividad_id}/foto` y se sirven desde `/uploads`.
 - Calendario, estadísticas y progreso se calculan con actividades reales.
+- Desde Calendario se pueden agregar actividades manuales para la fecha
+  seleccionada; no se permiten fechas futuras.
 - Los mapas se basan en OpenStreetMap; la búsqueda usa Nominatim y las rutas
   calculadas usan el servicio público OSRM. Esos servicios pueden limitar
   peticiones y no ofrecen un SLA de producción.
+- Las actividades con puntos GPS muestran un trazado interactivo sobre el mapa.
 - Rutas, favoritos, clubes, retos, eventos, inscripciones, mensajes y
   notificaciones se guardan en la API. Para sincronizar varias cuentas y
   dispositivos, todos deben usar el mismo backend conectado a PostgreSQL.
+- En Android, la pantalla de Notificaciones permite pedir permiso y lanzar una
+  notificación local de prueba. No hay envío de notificaciones push desde el
+  backend.
 - Health Connect puede importar entrenamientos autorizados de los últimos 30
   días en Android. Se guardan con un identificador externo para evitar
   duplicados; la app solo lee entrenamientos y no escribe en Health Connect.

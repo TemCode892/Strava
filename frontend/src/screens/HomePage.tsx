@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, ChevronRight, Flame, MapPin } from "lucide-react";
 import { EmptyState, PageTitle, SectionTitle } from "../components/Ui";
+import { ActivityRoutePreview } from "../components/ActivityRoutePreview";
 import { useAppState } from "../context/AppStateContext";
 import type { Activity, ScreenId } from "../types/app";
 
@@ -58,8 +59,11 @@ function ActivityCard({ activity, authorName }: { activity: Activity; authorName
       <div className="private-map">
         {activity.foto
           ? <div role="img" aria-label={`Foto de ${activity.titulo}`} className="activity-photo" style={{ backgroundImage: `url("${activity.foto}")` }} />
+          : (activity.rutaGPS?.length || 0) >= 2
+            ? <div className="activity-map-empty"><MapPin size={16} /><span>Recorrido GPS disponible.</span></div>
           : <div className="activity-map-empty"><MapPin size={16} /><span>Esta actividad no incluye un trazado GPS.</span></div>}
       </div>
+      <ActivityRoutePreview activity={activity} />
       <div className="activity-actions">
         <span>👍 {activity.kudos}</span>
         <span>💬 {activity.comentariosCount}</span>

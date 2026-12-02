@@ -2,27 +2,45 @@
 
 import { useEffect } from "react";
 import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import type { PlannedRoute } from "../types/app";
 
 interface RealRouteMapProps {
   center: [number, number];
-  routes: PlannedRoute[];
+  routes: MapRoute[];
   activeRouteId?: number | null;
   userLocation?: [number, number] | null;
   destination?: [number, number] | null;
   onMapClick?: (point: [number, number]) => void;
+  followUser?: boolean;
 }
 
-function MapViewport({ center, routes }: { center: [number, number]; routes: PlannedRoute[] }) {
+export interface MapRoute {
+  id: number;
+  points: { lat: number; lon: number }[];
+}
+
+function MapViewport({
+  center,
+  routes,
+  followUser,
+}: {
+  center: [number, number];
+  routes: MapRoute[];
+  followUser: boolean;
+}) {
   const map = useMap();
   useEffect(() => {
+    if (followUser) {
+      map.setView(center, Math.max(map.getZoom(), 15), { animate: false });
+      return;
+    }
+
     const points = routes.flatMap((route) => route.points.map((point) => [point.lat, point.lon] as [number, number]));
     if (points.length > 1) {
       map.fitBounds(points, { padding: [24, 24], maxZoom: 15 });
     } else {
       map.setView(center, 13);
     }
-  }, [center, map, routes]);
+  }, [center, followUser, map, routes]);
   return null;
 }
 
@@ -42,6 +60,7 @@ export function RealRouteMap({
   userLocation,
   destination,
   onMapClick,
+  followUser = false,
 }: RealRouteMapProps) {
   return (
     <MapContainer center={center} zoom={13} scrollWheelZoom className="real-route-map">
@@ -49,7 +68,7 @@ export function RealRouteMap({
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-      <MapViewport center={center} routes={routes} />
+      <MapViewport center={center} routes={routes} followUser={followUser} />
       <MapClick onClick={onMapClick} />
       {routes.map((route) => route.points.length > 1 ? (
         <Polyline

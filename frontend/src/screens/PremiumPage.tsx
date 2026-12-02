@@ -96,9 +96,9 @@ export function PremiumPage({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="page-stack">
-      <PageTitle title="Strava Premium" subtitle="Prueba gratis y administra tu suscripción." onBack={onBack} />
+      <PageTitle title="Kino Premium" subtitle="Prueba gratis y administra tu suscripción." onBack={onBack} />
       <section className="premium-hero">
-        <span className="premium-eyebrow">STRAVA PREMIUM</span>
+        <span className="premium-eyebrow">KINO PREMIUM</span>
         <h2>Más herramientas para tu progreso</h2>
         <p>{plan ? `${plan.dias_prueba} días gratis y luego $${plan.precio_mensual_ars.toLocaleString("es-AR")} ARS por mes.` : "Consulta el precio al servidor."}</p>
         {status?.activo && <p className="premium-active"><CheckCircle2 size={16} /> Suscripción activa</p>}

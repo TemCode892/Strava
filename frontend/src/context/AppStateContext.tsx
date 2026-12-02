@@ -152,6 +152,7 @@ interface ActivityDraft {
   durationSeconds: number;
   route: { lat: number; lon: number; elapsed_seconds?: number }[];
   source: "strava_actividad" | "registro_manual";
+  activityDate?: string;
   photo?: File | null;
 }
 
@@ -556,6 +557,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         distancia_metros: Math.round(draft.distanceKm * 1000),
         duracion_segundos: Math.round(draft.durationSeconds),
         ruta_gps: draft.route.length >= 2 ? draft.route : null,
+        fecha_actividad: draft.activityDate
+          ? `${draft.activityDate}T12:00:00`
+          : undefined,
       },
     });
 
@@ -609,7 +613,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (warning) setError(warning);
       return warning ? { warning } : {};
     } catch (syncError) {
-      warning = `${warning ? `${warning} ` : ""}La actividad quedó guardada, pero no se sincronizaron las StravaCoins: ${errorMessage(syncError)}`;
+      warning = `${warning ? `${warning} ` : ""}La actividad quedó guardada, pero no se sincronizaron las KinoCoins: ${errorMessage(syncError)}`;
       setError(warning);
       return { warning };
     }

@@ -3,23 +3,30 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { EmptyState, PageTitle } from "../components/Ui";
+import { ActivityComposer } from "../components/ActivityComposer";
+import { ActivityRoutePreview } from "../components/ActivityRoutePreview";
 import { useAppState } from "../context/AppStateContext";
 
 const weekDays = ["L", "M", "X", "J", "V", "S", "D"];
+
+function dateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 export function CalendarPage({ onBack }: { onBack: () => void }) {
   const { ownActivities } = useAppState();
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth());
   const [year, setYear] = useState(today.getFullYear());
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => dateKey(today));
+  const [composerOpen, setComposerOpen] = useState(false);
   const monthLabel = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" }).format(new Date(year, month, 1));
   const firstOffset = (new Date(year, month, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const dayActivities = useMemo(() => {
     const map = new Map<string, typeof ownActivities>();
     ownActivities.forEach((activity) => {
-      const day = new Date(activity.fecha).toISOString().slice(0, 10);
+      const day = dateKey(new Date(activity.fecha));
       map.set(day, [...(map.get(day) || []), activity]);
     });
     return map;
@@ -45,17 +52,29 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
             const day = index + 1;
             const key = keyForDay(day);
             const active = dayActivities.has(key);
-            return <button type="button" key={key} className={`calendar-day ${active ? "has-activity" : ""} ${selectedDate === key ? "selected" : ""}`} onClick={() => setSelectedDate(key)}>{day}{active && <i />}</button>;
+            const future = key > dateKey(today);
+            return <button type="button" key={key} disabled={future} className={`calendar-day ${active ? "has-activity" : ""} ${selectedDate === key ? "selected" : ""}`} onClick={() => setSelectedDate(key)}>{day}{active && <i />}</button>;
           })}
         </div>
         <label className="calendar-year">Ir al año<select value={year} onChange={(event) => { setYear(Number(event.target.value)); setSelectedDate(null); }}>{Array.from({ length: 31 }, (_, index) => today.getFullYear() - 20 + index).map((value) => <option value={value} key={value}>{value}</option>)}</select></label>
       </section>
       {selectedDate && (
         <section>
-          <h2 className="section-heading">{new Date(`${selectedDate}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</h2>
-          {selectedActivities.length === 0 ? <EmptyState title="Sin actividad este día" text="Registra una actividad y aparecerá aquí." /> : selectedActivities.map((activity) => <article className="dark-card own-activity-row" key={activity.id}><strong>{activity.titulo}</strong><span>{activity.deporte} · {activity.distanciaKm.toFixed(2)} km</span><b>{Math.floor(activity.duracionSeg / 60)} min</b></article>)}
+          <div className="calendar-selected-heading">
+            <h2 className="section-heading">{new Date(`${selectedDate}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</h2>
+            <button type="button" className="button-primary compact" onClick={() => setComposerOpen(true)}>Agregar actividad</button>
+          </div>
+          {selectedActivities.length === 0 ? <EmptyState title="Sin actividad este día" text="Registra una actividad y aparecerá aquí." /> : selectedActivities.map((activity) => (
+            <article className="dark-card own-activity-row" key={activity.id}>
+              <strong>{activity.titulo}</strong>
+              <span>{activity.deporte} · {activity.distanciaKm.toFixed(2)} km</span>
+              <b>{Math.floor(activity.duracionSeg / 60)} min</b>
+              <ActivityRoutePreview activity={activity} />
+            </article>
+          ))}
         </section>
       )}
+      {composerOpen && selectedDate && <ActivityComposer mode="manual" activityDate={selectedDate} onClose={() => setComposerOpen(false)} />}
     </div>
   );
 }

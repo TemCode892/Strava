@@ -54,7 +54,7 @@ export function PublicAthletePage({ athleteId }: { athleteId: number }) {
       <section className="dark-card public-athlete-card">
         <div className="avatar">{athlete.nombre.slice(0, 1).toUpperCase()}</div>
         <h1>{athlete.nombre} {athlete.apellido}</h1>
-        <p>{athlete.ciudad || "Comunidad Strava"}</p>
+        <p>{athlete.ciudad || "Comunidad Kino"}</p>
         {athlete.biografia && <p>{athlete.biografia}</p>}
         {profile?.id === athleteId ? <span>Este es tu perfil.</span> : authenticated ? (
           <button type="button" className={following ? "button-outline" : "button-primary"} onClick={() => void follow()}>

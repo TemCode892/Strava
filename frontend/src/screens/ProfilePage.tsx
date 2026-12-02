@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { EmptyState, PageTitle, SectionTitle } from "../components/Ui";
 import { PaginationControls } from "../components/PaginationControls";
+import { ActivityRoutePreview } from "../components/ActivityRoutePreview";
 import { useAppState } from "../context/AppStateContext";
 import type { Activity, ScreenId } from "../types/app";
 
@@ -149,7 +150,7 @@ export function ProfilePage({ navigate }: { navigate: (screen: ScreenId) => void
           <div className="chip-row">{([{ id: "todos", label: "Todos los deportes" }, { id: "correr", label: "Carrera" }, { id: "ciclismo", label: "Ciclismo" }, { id: "natacion", label: "Natación" }] as const).map((item) => <button type="button" className={`filter-chip ${sportFilter === item.id ? "selected" : ""}`} key={item.id} onClick={() => setSportFilter(item.id)}>{item.label}</button>)}</div>
           <section className="dark-card">
             <SectionTitle>Resumen semanal</SectionTitle>
-            <div className="profile-metric-grid"><div><strong>{thisWeekKm.toFixed(1)} km</strong><span>Distancia</span></div><div><strong>{progressActivities.length}</strong><span>Actividades</span></div><div><strong>{wallet.saldo_disponible}</strong><span>StravaCoins</span></div></div>
+            <div className="profile-metric-grid"><div><strong>{thisWeekKm.toFixed(1)} km</strong><span>Distancia</span></div><div><strong>{progressActivities.length}</strong><span>Actividades</span></div><div><strong>{wallet.saldo_disponible}</strong><span>KinoCoins</span></div></div>
           </section>
           <section className="dark-card">
             <div className="section-title-row"><div><h2>Últimas 12 semanas</h2><p className="subtle-copy">Distancia semanal</p></div><span className="data-value">{thisYearKm.toFixed(1)} km</span></div>
@@ -166,7 +167,14 @@ export function ProfilePage({ navigate }: { navigate: (screen: ScreenId) => void
           <label className="search-field"><input value={search} onChange={(event) => { setSearch(event.target.value); setActivityPage(1); }} placeholder="Buscar por palabra clave" /></label>
           <section className="trial-card"><span className="premium-lock">🔒</span><h3>Funciones Premium</h3><p>Explora herramientas avanzadas para tus rutas y tu progreso.</p><button className="button-primary" type="button" onClick={() => navigate("premium")}>Ver beneficios Premium</button></section>
           <SectionTitle>Mis actividades ({filteredActivities.length})</SectionTitle>
-          {filteredActivities.length === 0 ? <EmptyState title="Aún no tienes actividades" text="Tus actividades aparecerán aquí cuando registres la primera." /> : visibleActivities.map((activity) => <article className="dark-card own-activity-row" key={activity.id}><strong>{activity.titulo}</strong><span>{activity.deporte} · {new Date(activity.fecha).toLocaleDateString("es-AR")}</span><b>{activity.distanciaKm.toFixed(2)} km</b></article>)}
+          {filteredActivities.length === 0 ? <EmptyState title="Aún no tienes actividades" text="Tus actividades aparecerán aquí cuando registres la primera." /> : visibleActivities.map((activity) => (
+            <article className="dark-card own-activity-row" key={activity.id}>
+              <strong>{activity.titulo}</strong>
+              <span>{activity.deporte} · {new Date(activity.fecha).toLocaleDateString("es-AR")}</span>
+              <b>{activity.distanciaKm.toFixed(2)} km</b>
+              <ActivityRoutePreview activity={activity} />
+            </article>
+          ))}
           <PaginationControls page={activityPage} pageCount={Math.ceil(filteredActivities.length / PAGE_SIZE)} onChange={setActivityPage} />
         </div>
       )}
@@ -177,9 +185,9 @@ export function ProfilePage({ navigate }: { navigate: (screen: ScreenId) => void
             <button type="button" onClick={() => navigate("estadisticas")}><span><ActivityIcon /> Estadísticas <small>{thisYearKm.toFixed(1)} km este año</small></span><b>›</b></button>
             <button type="button" onClick={() => navigate("segmentos")}><span><MapPin /> Segmentos <small>—</small></span><b>›</b></button>
             <button type="button" onClick={() => navigate("equipamiento")}><span><Dumbbell /> Equipamiento <small>—</small></span><b>›</b></button>
-            <button type="button" onClick={() => navigate("recompensas")}><span><Coins /> Monedas y recompensas <small>{wallet.saldo_disponible} StravaCoins</small></span><b>›</b></button>
+            <button type="button" onClick={() => navigate("recompensas")}><span><Coins /> Monedas y recompensas <small>{wallet.saldo_disponible} KinoCoins</small></span><b>›</b></button>
           </section>
-          <section className="coin-rule-card"><Coins size={24} /><div><h3>Gana StravaCoins</h3><p>1 moneda cada 5 km válidos, sin límite diario. Se consideran actividades multideporte verificadas.</p><button type="button" onClick={() => navigate("recompensas")}>Ver reglas y comercios →</button></div></section>
+          <section className="coin-rule-card"><Coins size={24} /><div><h3>Gana KinoCoins</h3><p>1 moneda cada 5 km válidos, sin límite diario. Se consideran actividades multideporte verificadas.</p><button type="button" onClick={() => navigate("recompensas")}>Ver reglas y comercios →</button></div></section>
           <section className="dark-card challenge-row"><Trophy /><div><h3>Retos</h3><p>Únete a los retos de la comunidad.</p><button type="button" className="text-action" onClick={() => navigate("grupos")}>Encuentra nuevos retos →</button></div></section>
           <section className="dark-card">
             <div className="section-title-row"><h2>Vitrina de trofeos</h2><button type="button" className="text-action" onClick={() => navigate("trofeos")}>Todos los trofeos ›</button></div>

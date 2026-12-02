@@ -6,6 +6,7 @@ import { Bookmark, LocateFixed, MapPin, Route as RouteIcon, Search, X } from "lu
 import { PageTitle } from "../components/Ui";
 import { useAppState } from "../context/AppStateContext";
 import { SPORTS } from "../data/fixtures";
+import { getCurrentCoordinates } from "../lib/location";
 import type { PlannedRoute, SportId } from "../types/app";
 
 const RealRouteMap = dynamic(
@@ -66,18 +67,9 @@ function RouteCard({
   );
 }
 
-function currentPosition(): Promise<[number, number]> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Este dispositivo no ofrece ubicación GPS en el navegador."));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve([coords.latitude, coords.longitude]),
-      (error) => reject(new Error(error.message || "No se pudo obtener tu ubicación.")),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
-    );
-  });
+async function currentPosition(): Promise<[number, number]> {
+  const position = await getCurrentCoordinates();
+  return [position.latitude, position.longitude];
 }
 
 export function MapsPage() {

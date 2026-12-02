@@ -9,9 +9,10 @@ import type { SportId } from "../types/app";
 interface ActivityComposerProps {
   mode: "post" | "photo" | "manual";
   onClose: () => void;
+  activityDate?: string;
 }
 
-export function ActivityComposer({ mode, onClose }: ActivityComposerProps) {
+export function ActivityComposer({ mode, onClose, activityDate }: ActivityComposerProps) {
   const { saveActivity, reportError } = useAppState();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -56,6 +57,7 @@ export function ActivityComposer({ mode, onClose }: ActivityComposerProps) {
         durationSeconds,
         route: [],
         source: "registro_manual",
+        activityDate,
         photo,
       });
       onClose();
@@ -72,7 +74,8 @@ export function ActivityComposer({ mode, onClose }: ActivityComposerProps) {
         <div className="sheet-top"><div className="sheet-handle" /><button className="icon-button" type="button" aria-label="Cerrar" onClick={onClose}><X size={19} /></button></div>
         <p className="eyebrow">{mode === "manual" ? "REGISTRO MANUAL" : mode === "photo" ? "COMPARTIR FOTO" : "PUBLICAR ACTIVIDAD"}</p>
         <h2 id="composer-title">Registra una actividad real</h2>
-        <p className="subtle-copy">La distancia manual se valida por velocidad antes de acreditar StravaCoins.</p>
+        {activityDate && <p className="subtle-copy">Fecha seleccionada: {new Date(`${activityDate}T12:00:00`).toLocaleDateString("es-AR")}</p>}
+        <p className="subtle-copy">La distancia manual se valida por velocidad antes de acreditar KinoCoins.</p>
         <form className="auth-form" onSubmit={(event) => void submit(event)}>
           <label>Deporte<select value={sport} onChange={(event) => setSport(event.target.value as SportId)}>{SPORTS.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
           <label>Nombre<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ej. Caminata por la costanera" /></label>

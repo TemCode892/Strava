@@ -48,13 +48,13 @@ export function AppShell({
     <div className="app-frame">
       <header className="app-header">
         <button className="brand-wordmark" type="button" onClick={() => onSelectTab("inicio")}>
-          STRAVA
+          KINO
         </button>
         <button
           className="coin-pill"
           type="button"
           onClick={() => onNavigate("recompensas")}
-          aria-label={`Saldo de StravaCoins: ${balance}`}
+          aria-label={`Saldo de KinoCoins: ${balance}`}
         >
           <Coins size={16} />
           <span>{balance}</span>

@@ -3,8 +3,8 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Strava",
-  description: "Seguimiento de actividades deportivas",
+  title: "Kino",
+  description: "Kino: actividad, comunidad y retos",
 };
 
 export default function RootLayout({

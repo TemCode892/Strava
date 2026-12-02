@@ -278,7 +278,7 @@ async function copyToClipboard(text) {
 }
 
 // ============================================================================
-// DATOS INICIALES: ATLETAS, ACTIVIDADES Y CATÁLOGO STRAVACOINS
+// DATOS INICIALES: ATLETAS, ACTIVIDADES Y CATÁLOGO KINOCOINS
 // ============================================================================
 const REWARDS_CATALOG = [
   {
@@ -432,7 +432,7 @@ function createInitialDemoData() {
       handle: "@matias.run",
       ciudad: "Buenos Aires",
       deporte: "correr",
-      bio: "Corredor de Bosques de Palermo y fan del ciclismo los domingos. Sumando km y StravaCoins.",
+      bio: "Corredor de Bosques de Palermo y fan del ciclismo los domingos. Sumando km y KinoCoins.",
       avatarColor: "bg-[#FC4C02]",
       seguidores: 128,
       siguiendo: 3,
@@ -504,7 +504,7 @@ function createInitialDemoData() {
       id: 101,
       usuarioId: 1,
       titulo: "Fondo matutino en El Rosedal",
-      descripcion: "Clima impecable en Palermo, ritmo parejo y piernas livianas. ¡Sumando StravaCoins!",
+      descripcion: "Clima impecable en Palermo, ritmo parejo y piernas livianas. ¡Sumando KinoCoins!",
       deporte: "correr",
       ciudad: "Buenos Aires",
       distanciaKm: 8.45,
@@ -711,9 +711,9 @@ function RouteMapSVG({ points = PALERMO_ROUTE_POINTS, sport = "correr", heightCl
 }
 
 // ============================================================================
-// COMPONENTE PRINCIPAL: StravaCoinsApp
+// COMPONENTE PRINCIPAL: KinoCoinsApp
 // ============================================================================
-export default function StravaCoinsApp() {
+export default function KinoCoinsApp() {
   // --- Datos iniciales ---
   const initialData = useMemo(() => createInitialDemoData(), []);
   const [athletes, setAthletes] = useState(initialData.athletes);
@@ -842,7 +842,7 @@ export default function StravaCoinsApp() {
     objetivoSemanalKm: 50,
   });
 
-  // Tienda de StravaCoins
+  // Tienda de KinoCoins
   const [storeSearch, setStoreSearch] = useState("");
   const [storeCategory, setStoreCategory] = useState("Todos");
   const [activeVoucherModal, setActiveVoucherModal] = useState(null);
@@ -1391,7 +1391,7 @@ export default function StravaCoinsApp() {
     try {
       await navigator.share({
         title: shareActivity.titulo,
-        text: `Mirá esta actividad en StravaCoins: ${shareActivity.titulo} (${shareActivity.distanciaKm} km)`,
+        text: `Mirá esta actividad en KinoCoins: ${shareActivity.titulo} (${shareActivity.distanciaKm} km)`,
         url,
       });
     } catch {
@@ -1566,7 +1566,7 @@ export default function StravaCoinsApp() {
         };
         setActivities((prev) => [demoActivity, ...prev]);
         setCoinsBalance((balance) => balance + earnedCoins);
-        showToast(`Actividad de demostración publicada. Ganaste +${earnedCoins} StravaCoins.`, "success");
+        showToast(`Actividad de demostración publicada. Ganaste +${earnedCoins} KinoCoins.`, "success");
       } else {
         const saved = await apiRequest("/api/actividades/", {
           method: "POST",
@@ -1656,7 +1656,7 @@ export default function StravaCoinsApp() {
             );
           }
         } catch (error) {
-          warnings.push(`la actividad se guardó, pero StravaCoins no se sincronizaron (${error.message})`);
+          warnings.push(`la actividad se guardó, pero KinoCoins no se sincronizaron (${error.message})`);
         }
         showToast(
           warnings.length
@@ -1683,12 +1683,12 @@ export default function StravaCoinsApp() {
   }
 
   // ==========================================================================
-  // TIENDA STRAVACOINS: CANJE DE RECOMPENSAS Y TICKET EN VIVO (5 MIN)
+  // TIENDA KINOCOINS: CANJE DE RECOMPENSAS Y TICKET EN VIVO (5 MIN)
   // ==========================================================================
   async function handleRedeemReward(reward) {
     if (!canUseCurrentMode()) return;
     if (coinsBalance < reward.cost) {
-      showToast(`Te faltan ${reward.cost - coinsBalance} StravaCoins para este beneficio`, "error");
+      showToast(`Te faltan ${reward.cost - coinsBalance} KinoCoins para este beneficio`, "error");
       return;
     }
 
@@ -1872,7 +1872,7 @@ export default function StravaCoinsApp() {
     });
   }, [athletes, searchQuery, searchChip]);
 
-  // Filtro en tiempo real para la Tienda StravaCoins
+  // Filtro en tiempo real para la Tienda KinoCoins
   const filteredRewards = useMemo(() => {
     const q = storeSearch.trim().toLowerCase();
     return rewards.filter((item) => {
@@ -2115,7 +2115,7 @@ export default function StravaCoinsApp() {
         {/* ================================================================ */}
         <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-20">
           <div className="flex items-center gap-2">
-            <span className="text-xl font-black tracking-tighter text-[#FC4C02]">STRAVA</span>
+            <span className="text-xl font-black tracking-tighter text-[#FC4C02]">KINO</span>
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                 backendOnline
@@ -2133,12 +2133,12 @@ export default function StravaCoinsApp() {
           </div>
 
           <div className="flex items-center gap-1">
-            {/* Píldora de saldo StravaCoins -> acceso directo a Tienda */}
+            {/* Píldora de saldo KinoCoins -> acceso directo a Tienda */}
             <button
               type="button"
               onClick={() => setActiveTab("tienda")}
               className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-xs font-black hover:bg-amber-100 transition mr-0.5"
-              title="Ir a la tienda de StravaCoins"
+              title="Ir a la tienda de KinoCoins"
             >
               <Coins className="w-3.5 h-3.5 text-amber-500" />
               {coinsBalance}
@@ -2326,11 +2326,11 @@ export default function StravaCoinsApp() {
                   </div>
                 </div>
 
-                {/* Preview de StravaCoins ganados en vivo */}
+                {/* Preview de KinoCoins ganados en vivo */}
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
                     <Coins className="w-4 h-4 text-amber-500" />
-                    StravaCoins estimados
+                    KinoCoins estimados
                   </div>
                   <span className="text-sm font-black text-amber-700">
                     +{liveCoinsPreview} SC
@@ -2387,22 +2387,22 @@ export default function StravaCoinsApp() {
           )}
 
           {/* ============================================================== */}
-          {/* TAB 3: TIENDA STRAVACOINS (BENEFICIOS, MIS CANJES, RANKING)    */}
+          {/* TAB 3: TIENDA KINOCOINS (BENEFICIOS, MIS CANJES, RANKING)    */}
           {/* ============================================================== */}
           {activeTab === "tienda" && (
             <div className="p-4 space-y-4">
-              {/* Banner de saldo StravaCoins */}
+              {/* Banner de saldo KinoCoins */}
               <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white rounded-3xl p-5 shadow-lg relative overflow-hidden">
                 <div className="flex items-start justify-between">
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-amber-400 font-extrabold flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5" />
-                      Billetera StravaCoins
+                      Billetera KinoCoins
                     </div>
                     <div className="text-3xl font-black mt-1 tracking-tight">
                       {coinsBalance}{" "}
                       <span className="text-sm font-bold text-amber-300">
-                        StravaCoins disponibles
+                        KinoCoins disponibles
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-300 mt-1">
@@ -2747,7 +2747,7 @@ export default function StravaCoinsApp() {
                   </div>
                 </button>
 
-                {/* 3. StravaCoins -> navega directo a Tienda */}
+                {/* 3. KinoCoins -> navega directo a Tienda */}
                 <button
                   type="button"
                   onClick={() => {
@@ -2757,7 +2757,7 @@ export default function StravaCoinsApp() {
                   className="bg-amber-50/80 rounded-2xl p-3.5 border border-amber-200 shadow-sm hover:border-amber-400 transition text-left group"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-amber-800">StravaCoins</span>
+                    <span className="text-[11px] font-bold text-amber-800">KinoCoins</span>
                     <ChevronRight className="w-4 h-4 text-amber-600" />
                   </div>
                   <div className="text-2xl font-black text-amber-700 mt-1 flex items-center gap-1">
@@ -3235,7 +3235,7 @@ export default function StravaCoinsApp() {
 
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(
-                    `Mirá mi actividad en StravaCoins: ${shareActivity.titulo} (${shareActivity.distanciaKm} km) ${getShareUrl(
+                    `Mirá mi actividad en KinoCoins: ${shareActivity.titulo} (${shareActivity.distanciaKm} km) ${getShareUrl(
                       shareActivity
                     )}`
                   )}`}
@@ -3263,7 +3263,7 @@ export default function StravaCoinsApp() {
         )}
 
         {/* ================================================================ */}
-        {/* MODAL 5: TICKET DE VALIDACIÓN EN VIVO (STRAVACOINS 05:00)        */}
+        {/* MODAL 5: TICKET DE VALIDACIÓN EN VIVO (KINOCOINS 05:00)        */}
         {/* ================================================================ */}
         {activeVoucherModal && (
           <div className="absolute inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-5">
