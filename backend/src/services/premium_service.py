@@ -151,6 +151,13 @@ class PremiumService:
             "dias_prueba": self.trial_days,
         }
 
+    def exigir_activo(self, usuario: Usuario):
+        if not self.estado(usuario)["activo"]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Esta función requiere una suscripción Kino Premium activa.",
+            )
+
     def _obtener_o_crear_plan(self, token: str, app_url: str):
         plan = self.db.query(PlanPremium).filter(
             PlanPremium.proveedor == "mercado_pago",

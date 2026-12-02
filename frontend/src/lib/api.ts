@@ -102,3 +102,30 @@ export async function apiRequest<T>(
   }
   return payload as T;
 }
+
+export async function apiRequestWithRetry<T>(
+  path: string,
+  token?: string | null,
+  options: ApiRequestOptions = {},
+  retry: { attempts?: number; timeoutMs?: number } = {},
+): Promise<T> {
+  const attempts = retry.attempts ?? 2;
+  const timeoutMs = retry.timeoutMs ?? 30000;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await apiRequest<T>(path, token, { ...options, signal: controller.signal });
+    } catch (error) {
+      lastError = error;
+      const retryable = error instanceof ApiError && [0, 502, 503, 504].includes(error.status);
+      if (!retryable || attempt === attempts) throw error;
+      await new Promise((resolve) => window.setTimeout(resolve, 1200 * attempt));
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("No se pudo completar la solicitud.");
+}

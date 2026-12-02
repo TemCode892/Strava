@@ -82,6 +82,13 @@ Base.metadata.create_all(
 columnas_actividad = {
     columna["name"] for columna in inspect(engine).get_columns("actividades")
 }
+columnas_usuario = {
+    columna["name"] for columna in inspect(engine).get_columns("usuarios")
+}
+if "foto_url" not in columnas_usuario:
+    with engine.begin() as conexion:
+        conexion.execute(text("ALTER TABLE usuarios ADD COLUMN foto_url VARCHAR(500)"))
+
 if "foto_url" not in columnas_actividad:
     with engine.begin() as conexion:
         conexion.execute(

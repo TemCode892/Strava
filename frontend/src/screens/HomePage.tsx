@@ -38,18 +38,31 @@ function activityDate(value: string): string {
   }).format(new Date(value));
 }
 
-function ActivityCard({ activity, authorName }: { activity: Activity; authorName: string }) {
+function ActivityCard({
+  activity,
+  authorName,
+  authorPhoto,
+  onOpenAthlete,
+}: {
+  activity: Activity;
+  authorName: string;
+  authorPhoto?: string | null;
+  onOpenAthlete: () => void;
+}) {
+  const planned = new Date(activity.fecha).setHours(0, 0, 0, 0) > new Date().setHours(0, 0, 0, 0);
   return (
     <article className="activity-card">
       <div className="activity-author">
-        <div className="avatar">{authorName.slice(0, 1).toUpperCase()}</div>
-        <div className="activity-author-copy">
-          <strong>{authorName}</strong>
-          <span>{activityDate(activity.fecha)} · {activity.deporte}</span>
-        </div>
+        <button type="button" className="activity-author-profile" onClick={onOpenAthlete}>
+          <div className="avatar">{authorPhoto ? <img src={authorPhoto} alt="" /> : authorName.slice(0, 1).toUpperCase()}</div>
+          <span className="activity-author-copy">
+            <strong>{authorName}</strong>
+            <span>{activityDate(activity.fecha)} · {activity.deporte}</span>
+          </span>
+        </button>
         <MapPin size={16} className="muted-icon" />
       </div>
-      <h3>{activity.titulo}</h3>
+      <h3>{activity.titulo} {planned && <span className="planned-badge">Planificado</span>}</h3>
       {activity.descripcion && <p className="activity-description">{activity.descripcion}</p>}
       <div className="activity-stats">
         <div><span>Distancia</span><strong>{activity.distanciaKm.toFixed(2)} km</strong></div>
@@ -72,7 +85,11 @@ function ActivityCard({ activity, authorName }: { activity: Activity; authorName
   );
 }
 
-export function HomePage({ navigate, onRecord }: { navigate: (screen: ScreenId) => void; onRecord: () => void }) {
+export function HomePage({ navigate, onRecord, onOpenAthlete }: {
+  navigate: (screen: ScreenId) => void;
+  onRecord: () => void;
+  onOpenAthlete: (athleteId: number) => void;
+}) {
   const { profile, ownActivities, activities, athletes, followedIds, followerIds, requestApi, reportError } = useAppState();
   const [challenges, setChallenges] = useState<CommunityChallenge[]>([]);
   const activeWeeks = new Set(ownActivities.map((activity) => weekStart(new Date(activity.fecha)).getTime()));
@@ -119,8 +136,8 @@ export function HomePage({ navigate, onRecord }: { navigate: (screen: ScreenId) 
       <section>
         <SectionTitle action="Buscar atletas" onAction={() => navigate("buscar")}>Comunidad</SectionTitle>
         <div className="community-strip">
-          <div><strong>{followerIds.length}</strong><span>Seguidores</span></div>
-          <div><strong>{followedIds.length}</strong><span>Siguiendo</span></div>
+          <button type="button" onClick={() => navigate("seguidores")}><strong>{followerIds.length}</strong><span>Seguidores</span></button>
+          <button type="button" onClick={() => navigate("siguiendo")}><strong>{followedIds.length}</strong><span>Siguiendo</span></button>
           <button type="button" className="button-outline compact" onClick={() => navigate("buscar")}>Encontrar amigos</button>
         </div>
       </section>
@@ -149,7 +166,13 @@ export function HomePage({ navigate, onRecord }: { navigate: (screen: ScreenId) 
           <div className="page-stack compact-stack">
             {feed.slice(0, 12).map((activity) => {
               const athlete = athletes.find((item) => item.id === activity.usuarioId);
-              return <ActivityCard key={activity.id} activity={activity} authorName={athlete ? `${athlete.nombre} ${athlete.apellido}`.trim() : "Atleta de la comunidad"} />;
+              return <ActivityCard
+                key={activity.id}
+                activity={activity}
+                authorName={athlete ? `${athlete.nombre} ${athlete.apellido}`.trim() : "Atleta de la comunidad"}
+                authorPhoto={athlete?.foto}
+                onOpenAthlete={() => onOpenAthlete(activity.usuarioId)}
+              />;
             })}
           </div>
         )}

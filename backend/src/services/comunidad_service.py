@@ -1,9 +1,11 @@
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.db.models.actividad_model import Actividad
 from src.db.models.comunidad_model import (
     Club,
+    MiembroClub,
     Reto,
     RutaPlanificada,
     RutaGuardada,
@@ -23,19 +25,29 @@ class ComunidadService:
         self.repo = ComunidadRepository(db)
 
     def crear_club(self, creador_id: int, datos: CrearClub):
-        if self.db.query(Club).filter(Club.nombre == datos.nombre.strip()).first():
+        nombre = datos.nombre.strip()
+        if self.db.query(Club).filter(Club.nombre == nombre).first():
             raise HTTPException(
                 status_code=400,
                 detail="Ya existe un club con ese nombre",
             )
-        club = Club(creador_id=creador_id, **datos.model_dump())
-        club = self.repo.crear_club(club)
+        valores = datos.model_dump()
+        valores["nombre"] = nombre
+        club = Club(creador_id=creador_id, **valores)
+        try:
+            club = self.repo.crear_club(club)
+        except IntegrityError as error:
+            self.db.rollback()
+            raise HTTPException(status_code=400, detail="Ya existe un club con ese nombre") from error
         respuesta = club.__dict__.copy()
         respuesta["total_miembros"] = 1
         return respuesta
 
     def listar_clubes(self, ciudad: str | None):
         clubes = self.repo.listar_clubes(ciudad)
+        if not clubes:
+            self._crear_clubes_de_ejemplo()
+            clubes = self.repo.listar_clubes(ciudad)
         resultado = []
         for club in clubes:
             datos = {
@@ -54,6 +66,41 @@ class ComunidadService:
             datos["total_miembros"] = self.repo.contar_miembros(club.id)
             resultado.append(datos)
         return resultado
+
+    def _crear_clubes_de_ejemplo(self):
+        creador = self.db.query(Usuario).order_by(Usuario.id.asc()).first()
+        if creador is None or self.db.query(Club.id).first() is not None:
+            return
+
+        ejemplos = (
+            ("Running Palermo", "Entrenamientos tranquilos y series en los Bosques de Palermo.", "Buenos Aires", "correr"),
+            ("Pedal Urbano", "Salidas grupales y recorridos seguros por la ciudad.", "Buenos Aires", "ciclismo"),
+            ("Caminantes del Río", "Caminatas recreativas por parques y costanera.", "Buenos Aires", "caminata"),
+            ("Kino Trail Crew", "Encuentros de trail y senderismo para todos los niveles.", "Buenos Aires", "senderismo"),
+            ("Natación en Equipo", "Compartimos entrenamientos, técnica y objetivos de natación.", "Buenos Aires", "natacion"),
+            ("MTB Oeste", "Rutas y salidas de mountain bike por la zona oeste.", "Buenos Aires", "mtb"),
+        )
+        try:
+            for nombre, descripcion, ciudad, deporte in ejemplos:
+                club = Club(
+                    creador_id=creador.id,
+                    nombre=nombre,
+                    descripcion=descripcion,
+                    ciudad=ciudad,
+                    tipo_deporte=deporte,
+                )
+                self.db.add(club)
+                self.db.flush()
+                self.db.add(MiembroClub(
+                    club_id=club.id,
+                    usuario_id=creador.id,
+                    rol="administrador",
+                ))
+            self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+            if self.db.query(Club.id).first() is None:
+                raise
 
     def ids_clubes_usuario(self, usuario_id: int):
         return self.repo.ids_clubes_usuario(usuario_id)
@@ -89,6 +136,7 @@ class ComunidadService:
                 "usuario_id": membresia.usuario_id,
                 "nombre": usuario.nombre if usuario else "Atleta",
                 "apellido": usuario.apellido if usuario else "",
+                "foto_url": usuario.foto_url if usuario else None,
                 "rol": membresia.rol,
                 "fecha_union": membresia.fecha_union,
             })

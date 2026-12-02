@@ -28,7 +28,9 @@ export type ScreenId =
   | "recompensas"
   | "eventos"
   | "segmentos"
-  | "premium";
+  | "premium"
+  | "seguidores"
+  | "siguiendo";
 
 export interface UserProfile {
   id: number;
@@ -38,6 +40,7 @@ export interface UserProfile {
   edad: number;
   ciudad: string;
   biografia: string;
+  foto: string | null;
 }
 
 export interface Athlete {
@@ -47,6 +50,7 @@ export interface Athlete {
   ciudad: string;
   biografia: string;
   esSeguido: boolean;
+  foto?: string | null;
 }
 
 export interface Activity {
@@ -117,6 +121,9 @@ export interface PlannedRoute {
   difficulty: "facil" | "media" | "dificil";
   points: { lat: number; lon: number; ele?: number | null }[];
   createdAt: string;
+  durationMinutes?: number;
+  pace?: string;
+  isSample?: boolean;
 }
 
 export interface Club {

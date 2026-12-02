@@ -23,6 +23,10 @@ class ActualizarUsuario(BaseModel):
     peso_kg: Optional[float] = Field(default=None, gt=20, lt=300)
 
 
+class SolicitudCoincidenciasContactos(BaseModel):
+    correos: list[EmailStr] = Field(default_factory=list, max_length=500)
+
+
 class RespuestaUsuario(BaseModel):
     id: int
     nombre: str
@@ -31,6 +35,7 @@ class RespuestaUsuario(BaseModel):
     edad: int
     ciudad: Optional[str]
     biografia: Optional[str]
+    foto_url: Optional[str] = None
     peso_kg: Optional[float]
     model_config = {"from_attributes": True}
 
@@ -41,6 +46,7 @@ class RespuestaPerfilPublico(BaseModel):
     apellido: str
     ciudad: Optional[str]
     biografia: Optional[str]
+    foto_url: Optional[str] = None
     model_config = {"from_attributes": True}
 
 
@@ -90,8 +96,6 @@ class CrearActividad(BaseModel):
                 raise ValueError("La fuente externa requiere un identificador y una fecha")
         elif self.id_externo:
             raise ValueError("El identificador externo requiere una fuente externa")
-        elif self.fecha_actividad and self.fecha_actividad.date() > datetime.now(timezone.utc).date():
-            raise ValueError("La fecha de una actividad manual no puede ser futura")
         return self
 
 

@@ -6,6 +6,7 @@ from src.repositories.usuario_repository import UsuarioRepository
 from src.schemas.esquemas import (
     ActualizarUsuario,
     CrearUsuario,
+    RespuestaPerfilPublico,
     RespuestaToken,
     RespuestaUsuario,
 )
@@ -57,6 +58,15 @@ class UsuarioService:
                 valor = valor.strip()
             setattr(usuario, campo, valor)
         return RespuestaUsuario.model_validate(self.repo.actualizar(usuario))
+
+    def actualizar_foto(self, usuario: Usuario, foto_url: str) -> RespuestaUsuario:
+        usuario.foto_url = foto_url
+        return RespuestaUsuario.model_validate(self.repo.actualizar(usuario))
+
+    def coincidencias_contactos(self, usuario_id: int, correos: list[str]):
+        normalizados = {correo.strip().lower() for correo in correos}
+        usuarios = self.repo.coincidir_correos(normalizados, usuario_id)
+        return [RespuestaPerfilPublico.model_validate(usuario) for usuario in usuarios]
 
     def listar(self, limite: int, salto: int):
         return [

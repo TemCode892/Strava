@@ -13,6 +13,7 @@ import {
   getApiBaseUrl,
   ApiError,
   apiRequest,
+  apiRequestWithRetry,
   type ApiRequestOptions,
 } from "../lib/api";
 import type {
@@ -37,6 +38,7 @@ interface ApiUser {
   edad: number;
   ciudad?: string | null;
   biografia?: string | null;
+  foto_url?: string | null;
   peso_kg?: number | null;
 }
 
@@ -46,6 +48,7 @@ interface ApiAthlete {
   apellido: string;
   ciudad?: string | null;
   biografia?: string | null;
+  foto_url?: string | null;
 }
 
 interface ApiActivity {
@@ -170,6 +173,7 @@ interface AppState {
   authReady: boolean;
   authenticated: boolean;
   loading: boolean;
+  premiumActive: boolean;
   profile: UserProfile | null;
   athletes: Athlete[];
   activities: Activity[];
@@ -190,9 +194,11 @@ interface AppState {
   signUp: (data: RegistrationData) => Promise<void>;
   signOut: () => void;
   refresh: () => Promise<void>;
+  refreshPremiumStatus: (status?: { activo: boolean }) => Promise<boolean>;
   toggleFollow: (athleteId: number) => Promise<void>;
   saveActivity: (activity: ActivityDraft) => Promise<{ warning?: string }>;
   saveProfile: (data: Partial<Pick<UserProfile, "nombre" | "apellido" | "ciudad" | "biografia">>) => Promise<void>;
+  saveProfilePhoto: (photo: File) => Promise<void>;
   redeem: (reward: Reward, latitude: number, longitude: number) => Promise<Redemption>;
   addEquipment: (data: { tipo: Equipment["type"]; nombre: string; marca: string; modelo: string; distancia_maxima_km: number }) => Promise<void>;
   removeEquipment: (id: number) => Promise<void>;
@@ -208,6 +214,24 @@ interface AppState {
   requestApi: <T>(path: string, options?: ApiRequestOptions) => Promise<T>;
   reportError: (message: string) => void;
   clearError: () => void;
+}
+
+interface AccountSnapshot {
+  version: 1;
+  profile: UserProfile;
+  athletes: Athlete[];
+  activities: Activity[];
+  followedIds: number[];
+  followerIds: number[];
+  wallet: Wallet;
+  rewards: Reward[];
+  redemptions: Redemption[];
+  equipment: Equipment[];
+  plannedRoutes: PlannedRoute[];
+  savedRouteIds: number[];
+  conversations: MessageConversation[];
+  notifications: AppNotification[];
+  ranking: AppState["ranking"];
 }
 
 const EMPTY_WALLET: Wallet = {
@@ -259,6 +283,47 @@ function mapNotification(item: ApiNotification): AppNotification {
   };
 }
 
+const ACCOUNT_CACHE_KEY = "kino_account_snapshot_v1";
+
+function readAccountSnapshot(): AccountSnapshot | null {
+  const raw = window.localStorage.getItem(ACCOUNT_CACHE_KEY);
+  if (!raw) return null;
+  try {
+    const snapshot = JSON.parse(raw) as AccountSnapshot;
+    if (snapshot.version !== 1 || !snapshot.profile || !Array.isArray(snapshot.activities)) {
+      window.localStorage.removeItem(ACCOUNT_CACHE_KEY);
+      return null;
+    }
+    return snapshot;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    window.localStorage.removeItem(ACCOUNT_CACHE_KEY);
+    return null;
+  }
+}
+
+function absolutePhotoUrl(photoUrl: string | null | undefined): string | null {
+  if (!photoUrl) return null;
+  return photoUrl.startsWith("http") ? photoUrl : `${getApiBaseUrl()}${photoUrl}`;
+}
+
+function mapApiProfile(user: ApiUser): UserProfile {
+  return {
+    id: user.id,
+    nombre: user.nombre,
+    apellido: user.apellido,
+    correo: user.correo,
+    edad: user.edad,
+    ciudad: user.ciudad || "",
+    biografia: user.biografia || "",
+    foto: absolutePhotoUrl(user.foto_url),
+  };
+}
+
+function localDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Ocurrió un error inesperado.";
 }
@@ -267,6 +332,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [premiumActive, setPremiumActive] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [athletes, setAthletes] = useState<Athlete[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -284,75 +350,128 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
 
   const loadAccount = useCallback(async (activeToken: string) => {
-    const [
-      user,
-      userRows,
-      feedRows,
-      walletRow,
-      commerceRows,
-      rankingRows,
-      followingRows,
-      followerRows,
-      redemptionRows,
-      equipmentRows,
-      routeRows,
-      savedRouteRows,
-      conversationRows,
-      notificationRows,
-    ] = await Promise.all([
-      apiRequest<ApiUser>("/api/usuarios/yo", activeToken),
-      apiRequest<ApiAthlete[]>("/api/usuarios/", activeToken),
-      apiRequest<ApiActivity[]>("/api/actividades/feed?limit=50", activeToken),
-      apiRequest<ApiWallet>("/api/stravacoins/billetera", activeToken),
-      apiRequest<ApiCommerce[]>("/api/stravacoins/catalogo-comercios", activeToken),
-      apiRequest<{ usuario_id: number; nombre_atleta: string; km_semana: number; stravacoins_generados_semana: number }[]>(
+    const user = await apiRequestWithRetry<ApiUser>(
+      "/api/usuarios/yo",
+      activeToken,
+      {},
+      { attempts: 2, timeoutMs: 20000 },
+    );
+    const nextProfile = mapApiProfile(user);
+    let cached = readAccountSnapshot();
+    if (cached && cached.profile.id !== user.id) {
+      window.localStorage.removeItem(ACCOUNT_CACHE_KEY);
+      cached = null;
+      setAthletes([]);
+      setActivities([]);
+      setFollowedIds([]);
+      setFollowerIds([]);
+      setWallet(EMPTY_WALLET);
+      setRewards([]);
+      setRedemptions([]);
+      setEquipment([]);
+      setPlannedRoutes([]);
+      setSavedRouteIds([]);
+      setConversations([]);
+      setNotifications([]);
+      setRanking([]);
+    }
+    setProfile(nextProfile);
+    setAuthReady(true);
+
+    const request = <T,>(path: string) => apiRequestWithRetry<T>(
+      path,
+      activeToken,
+      {},
+      { attempts: 2, timeoutMs: 20000 },
+    );
+    const results = await Promise.allSettled([
+      request<ApiAthlete[]>("/api/usuarios/"),
+      request<ApiActivity[]>("/api/actividades/feed?limit=50"),
+      request<ApiWallet>("/api/stravacoins/billetera"),
+      request<ApiCommerce[]>("/api/stravacoins/catalogo-comercios"),
+      request<{ usuario_id: number; nombre_atleta: string; km_semana: number; stravacoins_generados_semana: number }[]>(
         "/api/stravacoins/ranking-semanal",
-        activeToken,
       ),
-      apiRequest<number[]>("/api/social/seguimientos", activeToken),
-      apiRequest<number[]>("/api/social/seguidores", activeToken),
-      apiRequest<ApiVoucher[]>("/api/stravacoins/canjes", activeToken),
-      apiRequest<ApiEquipment[]>("/api/equipamiento/", activeToken),
-      apiRequest<ApiRoute[]>("/api/rutas?publica=true", activeToken),
-      apiRequest<number[]>("/api/rutas/mis-favoritas", activeToken),
-      apiRequest<ApiConversation[]>("/api/mensajes/", activeToken),
-      apiRequest<ApiNotification[]>("/api/notificaciones/", activeToken),
+      request<number[]>("/api/social/seguimientos"),
+      request<number[]>("/api/social/seguidores"),
+      request<ApiVoucher[]>("/api/stravacoins/canjes"),
+      request<ApiEquipment[]>("/api/equipamiento/"),
+      request<ApiRoute[]>("/api/rutas?publica=true"),
+      request<number[]>("/api/rutas/mis-favoritas"),
+      request<ApiConversation[]>("/api/mensajes/"),
+      request<ApiNotification[]>("/api/notificaciones/"),
+      request<ApiActivity[]>(`/api/actividades/usuario/${user.id}`),
     ]);
 
-    const ownRows = await apiRequest<ApiActivity[]>(`/api/actividades/usuario/${user.id}`, activeToken);
-    const uniqueRows = [...feedRows, ...ownRows].filter(
-      (row, index, list) => list.findIndex((candidate) => candidate.id === row.id) === index,
-    );
+    const [
+      userRowsResult,
+      feedRowsResult,
+      walletResult,
+      commerceResult,
+      rankingResult,
+      followingResult,
+      followerResult,
+      redemptionResult,
+      equipmentResult,
+      routeResult,
+      savedRouteResult,
+      conversationResult,
+      notificationResult,
+      ownRowsResult,
+    ] = results;
+    const followingRows = followingResult.status === "fulfilled"
+      ? followingResult.value
+      : cached?.followedIds || [];
+    const profilePatch: Partial<AccountSnapshot> = { profile: nextProfile };
 
-    setProfile({
-      id: user.id,
-      nombre: user.nombre,
-      apellido: user.apellido,
-      correo: user.correo,
-      edad: user.edad,
-      ciudad: user.ciudad || "",
-      biografia: user.biografia || "",
-    });
-    setAthletes(
-      userRows.map((row) => ({
+    if (userRowsResult.status === "fulfilled") {
+      const rows = userRowsResult.value.map((row) => ({
         id: row.id,
         nombre: row.nombre,
         apellido: row.apellido,
         ciudad: row.ciudad || "",
         biografia: row.biografia || "",
         esSeguido: followingRows.includes(row.id),
-      })),
-    );
-    setActivities(uniqueRows.map(mapActivity).sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha)));
-    setFollowedIds(followingRows);
-    setFollowerIds(followerRows);
-    setWallet({
-      saldo_disponible: walletRow.saldo_disponible,
-      stravacoins_proximos_a_vencer_7_dias: walletRow.stravacoins_proximos_a_vencer_7_dias,
-      puede_canjear_hoy: walletRow.puede_canjear_hoy,
-    });
-    setRewards(
-      commerceRows.flatMap((commerce) =>
+        foto: absolutePhotoUrl(row.foto_url),
+      }));
+      setAthletes(rows);
+      profilePatch.athletes = rows;
+    }
+
+    if (followingResult.status === "fulfilled") {
+      setFollowedIds(followingResult.value);
+      profilePatch.followedIds = followingResult.value;
+    }
+    if (followerResult.status === "fulfilled") {
+      setFollowerIds(followerResult.value);
+      profilePatch.followerIds = followerResult.value;
+    }
+
+    if (feedRowsResult.status === "fulfilled" || ownRowsResult.status === "fulfilled") {
+      const freshActivities = [
+        ...(feedRowsResult.status === "fulfilled" ? feedRowsResult.value : []),
+        ...(ownRowsResult.status === "fulfilled" ? ownRowsResult.value : []),
+      ].map(mapActivity);
+      const activitiesById = new Map<number, Activity>();
+      for (const activity of cached?.activities || []) activitiesById.set(activity.id, activity);
+      for (const activity of freshActivities) activitiesById.set(activity.id, activity);
+      const rows = [...activitiesById.values()].sort((first, second) => Date.parse(second.fecha) - Date.parse(first.fecha));
+      setActivities(rows);
+      profilePatch.activities = rows;
+    }
+
+    if (walletResult.status === "fulfilled") {
+      const row = walletResult.value;
+      const value = {
+        saldo_disponible: row.saldo_disponible,
+        stravacoins_proximos_a_vencer_7_dias: row.stravacoins_proximos_a_vencer_7_dias,
+        puede_canjear_hoy: row.puede_canjear_hoy,
+      };
+      setWallet(value);
+      profilePatch.wallet = value;
+    }
+    if (commerceResult.status === "fulfilled") {
+      const value = commerceResult.value.flatMap((commerce) =>
         commerce.recompensas.map((item) => ({
           id: item.id,
           comercioId: commerce.id,
@@ -365,18 +484,22 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           longitud: commerce.longitud ?? null,
           esMock: false,
         })),
-      ),
-    );
-    setRanking(
-      rankingRows.map((item) => ({
+      );
+      setRewards(value);
+      profilePatch.rewards = value;
+    }
+    if (rankingResult.status === "fulfilled") {
+      const value = rankingResult.value.map((item) => ({
         id: item.usuario_id,
         name: item.nombre_atleta,
         km: item.km_semana,
         coins: item.stravacoins_generados_semana,
-      })),
-    );
-    setRedemptions(
-      redemptionRows.map((item) => ({
+      }));
+      setRanking(value);
+      profilePatch.ranking = value;
+    }
+    if (redemptionResult.status === "fulfilled") {
+      const value = redemptionResult.value.map((item) => ({
         id: item.canje_id,
         comercio: item.comercio,
         recompensa: item.recompensa,
@@ -384,42 +507,106 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         codigo: item.codigo_validacion_vivo,
         fecha: item.fecha_canje,
         expira: item.expira_validacion_en,
-      })),
-    );
-    setEquipment(equipmentRows.map((item) => ({
-      id: item.id,
-      name: item.nombre,
-      brand: item.marca,
-      model: item.modelo,
-      type: item.tipo,
-      distanceKm: item.distancia_acumulada_km,
-      maxDistanceKm: item.distancia_maxima_metros / 1000,
-      isPrimary: item.es_principal,
-      addedAt: item.fecha_creacion,
-    })));
-    setPlannedRoutes(routeRows.map((item) => ({
-      id: item.id,
-      creatorId: item.creador_id,
-      name: item.nombre,
-      description: item.descripcion || "",
-      city: item.ciudad || "",
-      sport: item.tipo_deporte as PlannedRoute["sport"],
-      distanceKm: item.distancia_metros / 1000,
-      elevationM: item.desnivel_positivo_metros,
-      difficulty: item.dificultad,
-      points: item.trazado_gps || [],
-      createdAt: item.fecha_creacion,
-    })));
-    setSavedRouteIds(savedRouteRows);
-    setConversations(conversationRows.map(mapConversation));
-    setNotifications(notificationRows.map(mapNotification));
+      }));
+      setRedemptions(value);
+      profilePatch.redemptions = value;
+    }
+    if (equipmentResult.status === "fulfilled") {
+      const value = equipmentResult.value.map((item) => ({
+        id: item.id,
+        name: item.nombre,
+        brand: item.marca,
+        model: item.modelo,
+        type: item.tipo,
+        distanceKm: item.distancia_acumulada_km,
+        maxDistanceKm: item.distancia_maxima_metros / 1000,
+        isPrimary: item.es_principal,
+        addedAt: item.fecha_creacion,
+      }));
+      setEquipment(value);
+      profilePatch.equipment = value;
+    }
+    if (routeResult.status === "fulfilled") {
+      const value = routeResult.value.map((item) => ({
+        id: item.id,
+        creatorId: item.creador_id,
+        name: item.nombre,
+        description: item.descripcion || "",
+        city: item.ciudad || "",
+        sport: item.tipo_deporte as PlannedRoute["sport"],
+        distanceKm: item.distancia_metros / 1000,
+        elevationM: item.desnivel_positivo_metros,
+        difficulty: item.dificultad,
+        points: item.trazado_gps || [],
+        createdAt: item.fecha_creacion,
+      }));
+      setPlannedRoutes(value);
+      profilePatch.plannedRoutes = value;
+    }
+    if (savedRouteResult.status === "fulfilled") {
+      setSavedRouteIds(savedRouteResult.value);
+      profilePatch.savedRouteIds = savedRouteResult.value;
+    }
+    if (conversationResult.status === "fulfilled") {
+      const value = conversationResult.value.map(mapConversation);
+      setConversations(value);
+      profilePatch.conversations = value;
+    }
+    if (notificationResult.status === "fulfilled") {
+      const value = notificationResult.value.map(mapNotification);
+      setNotifications(value);
+      profilePatch.notifications = value;
+    }
+
+    const snapshot: AccountSnapshot = {
+      version: 1,
+      profile: nextProfile,
+      athletes: profilePatch.athletes || cached?.athletes || [],
+      activities: profilePatch.activities || cached?.activities || [],
+      followedIds: profilePatch.followedIds || cached?.followedIds || [],
+      followerIds: profilePatch.followerIds || cached?.followerIds || [],
+      wallet: profilePatch.wallet || cached?.wallet || EMPTY_WALLET,
+      rewards: profilePatch.rewards || cached?.rewards || [],
+      redemptions: profilePatch.redemptions || cached?.redemptions || [],
+      equipment: profilePatch.equipment || cached?.equipment || [],
+      plannedRoutes: profilePatch.plannedRoutes || cached?.plannedRoutes || [],
+      savedRouteIds: profilePatch.savedRouteIds || cached?.savedRouteIds || [],
+      conversations: profilePatch.conversations || cached?.conversations || [],
+      notifications: profilePatch.notifications || cached?.notifications || [],
+      ranking: profilePatch.ranking || cached?.ranking || [],
+    };
+    window.localStorage.setItem(ACCOUNT_CACHE_KEY, JSON.stringify(snapshot));
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failures.length > 0) {
+      setError(`Algunas secciones no se pudieron sincronizar. ${errorMessage(failures[0].reason)}`);
+    } else {
+      setError("");
+    }
   }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const savedToken = window.localStorage.getItem("strava_access_token");
       if (savedToken) {
-        setAuthReady(false);
+        const snapshot = readAccountSnapshot();
+        if (snapshot) {
+          setProfile(snapshot.profile);
+          setAthletes(snapshot.athletes);
+          setActivities(snapshot.activities);
+          setFollowedIds(snapshot.followedIds);
+          setFollowerIds(snapshot.followerIds);
+          setWallet(snapshot.wallet);
+          setRewards(snapshot.rewards);
+          setRedemptions(snapshot.redemptions);
+          setEquipment(snapshot.equipment);
+          setPlannedRoutes(snapshot.plannedRoutes);
+          setSavedRouteIds(snapshot.savedRouteIds);
+          setConversations(snapshot.conversations);
+          setNotifications(snapshot.notifications);
+          setRanking(snapshot.ranking);
+        }
+        setAuthReady(true);
+        setLoading(true);
         setToken(savedToken);
       } else {
         setAuthReady(true);
@@ -435,17 +622,29 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setLoading(true);
       loadAccount(token)
         .then(() => {
-          if (active) {
-            setError("");
-            setAuthReady(true);
-          }
+          if (active) setAuthReady(true);
         })
         .catch((loadError: unknown) => {
           if (!active) return;
           if (loadError instanceof ApiError && loadError.status === 401) {
             window.localStorage.removeItem("strava_access_token");
+            window.localStorage.removeItem(ACCOUNT_CACHE_KEY);
             setToken(null);
+            setPremiumActive(false);
             setProfile(null);
+            setAthletes([]);
+            setActivities([]);
+            setFollowedIds([]);
+            setFollowerIds([]);
+            setWallet(EMPTY_WALLET);
+            setRewards([]);
+            setRedemptions([]);
+            setEquipment([]);
+            setPlannedRoutes([]);
+            setSavedRouteIds([]);
+            setConversations([]);
+            setNotifications([]);
+            setRanking([]);
             setError("Tu sesión venció. Inicia sesión para continuar.");
           } else {
             setError(errorMessage(loadError));
@@ -467,7 +666,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       await loadAccount(token);
-      setError("");
     } catch (loadError) {
       setError(errorMessage(loadError));
       throw loadError;
@@ -491,6 +689,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       );
       window.localStorage.setItem("strava_access_token", response.access_token);
       setAuthReady(false);
+      setPremiumActive(false);
       setToken(response.access_token);
     } catch (authError) {
       if (authError instanceof ApiError && (authError.status === 401 || authError.status === 404)) {
@@ -511,6 +710,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     window.localStorage.removeItem("strava_access_token");
+    window.localStorage.removeItem(ACCOUNT_CACHE_KEY);
+    setPremiumActive(false);
     setToken(null);
     setProfile(null);
     setAthletes([]);
@@ -588,7 +789,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         warning = `La actividad quedó guardada, pero la foto no se pudo subir: ${errorMessage(photoError)}`;
       }
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateKey(new Date());
+    if (draft.activityDate && draft.activityDate > today) {
+      if (warning) setError(warning);
+      return warning ? { warning } : {};
+    }
     const todayActivities = activities.filter(
       (item) => item.usuarioId === profile.id && item.fecha.slice(0, 10) === today,
     );
@@ -628,7 +833,39 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       body: data,
     });
     setProfile(updated);
+    const snapshot = readAccountSnapshot();
+    if (snapshot?.profile.id === updated.id) {
+      window.localStorage.setItem(ACCOUNT_CACHE_KEY, JSON.stringify({
+        ...snapshot,
+        profile: mapApiProfile(updated),
+      }));
+    }
   }, [token]);
+
+  const saveProfilePhoto = useCallback(async (photo: File) => {
+    if (!token || !profile) throw new Error("Inicia sesión para actualizar tu foto de perfil.");
+    const formData = new FormData();
+    formData.append("file", photo);
+    const updated = await apiRequest<ApiUser>("/api/usuarios/yo/foto", token, {
+      method: "POST",
+      body: formData,
+    });
+    const nextProfile = mapApiProfile(updated);
+    setProfile(nextProfile);
+    setAthletes((current) => current.map((athlete) =>
+      athlete.id === nextProfile.id ? { ...athlete, foto: nextProfile.foto } : athlete,
+    ));
+    const snapshot = readAccountSnapshot();
+    if (snapshot?.profile.id === nextProfile.id) {
+      window.localStorage.setItem(ACCOUNT_CACHE_KEY, JSON.stringify({
+        ...snapshot,
+        profile: nextProfile,
+        athletes: snapshot.athletes.map((athlete) =>
+          athlete.id === nextProfile.id ? { ...athlete, foto: nextProfile.foto } : athlete,
+        ),
+      }));
+    }
+  }, [profile, token]);
 
   const redeem = useCallback(async (reward: Reward, latitude: number, longitude: number) => {
     if (!token) throw new Error("Inicia sesión para canjear una recompensa.");
@@ -789,6 +1026,35 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return apiRequest<T>(path, token, options);
   }, [token]);
 
+  const refreshPremiumStatus = useCallback(async (currentStatus?: { activo: boolean }) => {
+    if (!token) {
+      setPremiumActive(false);
+      return false;
+    }
+    const status = currentStatus ?? await apiRequestWithRetry<{ activo: boolean }>(
+      "/api/premium/estado",
+      token,
+      {},
+      { attempts: 2, timeoutMs: 20000 },
+    );
+    setPremiumActive(status.activo);
+    return status.activo;
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void refreshPremiumStatus().catch((premiumError: unknown) => {
+        if (active) setError(`No se pudo verificar el estado Premium: ${errorMessage(premiumError)}`);
+      });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [refreshPremiumStatus, token]);
+
   const reportError = useCallback((message: string) => setError(message), []);
   const clearError = useCallback(() => setError(""), []);
   const ownActivities = useMemo(
@@ -801,6 +1067,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     authReady,
     authenticated: Boolean(token && profile),
     loading,
+    premiumActive,
     profile,
     athletes,
     activities,
@@ -821,9 +1088,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     signUp,
     signOut,
     refresh,
+    refreshPremiumStatus,
     toggleFollow,
     saveActivity,
     saveProfile,
+    saveProfilePhoto,
     redeem,
     addEquipment,
     removeEquipment,
@@ -840,10 +1109,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     reportError,
     clearError,
   }), [
-    authReady, token, profile, loading, athletes, activities, ownActivities, followedIds,
+    authReady, token, profile, loading, premiumActive, athletes, activities, ownActivities, followedIds,
     followerIds, wallet, rewards, redemptions, equipment, plannedRoutes, savedRouteIds, conversations, notifications,
     ranking, error, signIn, signUp, signOut,
-    refresh, toggleFollow, saveActivity, saveProfile, redeem, addEquipment, removeEquipment, reportError, clearError,
+    refresh, refreshPremiumStatus, toggleFollow, saveActivity, saveProfile, redeem, addEquipment, removeEquipment, reportError, clearError,
+    saveProfilePhoto,
     refreshRoutes, createPlannedRoute, toggleSavedRoute,
     refreshConversations, loadMessages, sendMessage,
     refreshNotifications, markNotificationRead, markAllNotificationsRead,

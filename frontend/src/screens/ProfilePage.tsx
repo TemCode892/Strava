@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Activity as ActivityIcon,
   Award,
@@ -17,6 +17,7 @@ import {
 import { EmptyState, PageTitle, SectionTitle } from "../components/Ui";
 import { PaginationControls } from "../components/PaginationControls";
 import { ActivityRoutePreview } from "../components/ActivityRoutePreview";
+import { PhotoPicker } from "../components/PhotoPicker";
 import { useAppState } from "../context/AppStateContext";
 import type { Activity, ScreenId } from "../types/app";
 
@@ -66,13 +67,15 @@ function StreakCalendar({ activities, navigate }: { activities: Activity[]; navi
 }
 
 export function ProfilePage({ navigate }: { navigate: (screen: ScreenId) => void }) {
-  const { profile, ownActivities, followedIds, followerIds, wallet, saveProfile, signOut, reportError } = useAppState();
+  const { profile, ownActivities, followedIds, followerIds, wallet, saveProfile, saveProfilePhoto, signOut, reportError } = useAppState();
   const [tab, setTab] = useState<ProfileTab>("Progreso");
   const [editOpen, setEditOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [activityPage, setActivityPage] = useState(1);
   const [sportFilter, setSportFilter] = useState<ProfileSport>("todos");
   const [profileMessage, setProfileMessage] = useState("");
+  const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
+  const [profilePhotoPreview, setProfilePhotoPreview] = useState<string | null>(null);
   const [form, setForm] = useState({
     nombre: profile?.nombre || "",
     apellido: profile?.apellido || "",
@@ -108,10 +111,22 @@ export function ProfilePage({ navigate }: { navigate: (screen: ScreenId) => void
   const visibleActivities = filteredActivities.slice((activityPage - 1) * PAGE_SIZE, activityPage * PAGE_SIZE);
   const maxWeek = Math.max(...weeklyTotals, 1);
 
+  useEffect(() => () => {
+    if (profilePhotoPreview) URL.revokeObjectURL(profilePhotoPreview);
+  }, [profilePhotoPreview]);
+
+  const selectProfilePhoto = (photo: File) => {
+    setProfilePhoto(photo);
+    setProfilePhotoPreview(URL.createObjectURL(photo));
+  };
+
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     try {
       await saveProfile(form);
+      if (profilePhoto) await saveProfilePhoto(profilePhoto);
+      setProfilePhoto(null);
+      setProfilePhotoPreview(null);
       setEditOpen(false);
     } catch (error) {
       reportError(error instanceof Error ? error.message : "No se pudo actualizar el perfil.");
@@ -133,10 +148,12 @@ export function ProfilePage({ navigate }: { navigate: (screen: ScreenId) => void
         <button type="button" className="icon-button" aria-label="Editar perfil" onClick={() => setEditOpen(true)}><Pencil size={17} /></button>
       } />
       <section className="profile-hero dark-card">
-        <div className="profile-avatar">{profile?.nombre.slice(0, 1).toUpperCase() || "A"}</div>
+        <div className="profile-avatar">{profile?.foto
+          ? <img src={profile.foto} alt={`Foto de ${profile.nombre}`} />
+          : profile?.nombre.slice(0, 1).toUpperCase() || "A"}</div>
         <div className="profile-name"><h2>{profile?.nombre} {profile?.apellido}</h2><p>@atleta-{profile?.id} · {profile?.ciudad || "Agrega tu ciudad"}</p></div>
         <p className="profile-bio">{profile?.biografia || "Cuenta tu historia deportiva."}</p>
-        <p className="profile-social-count"><button type="button" onClick={() => navigate("buscar")}>{followerIds.length} seguidores</button><span>·</span><button type="button" onClick={() => navigate("buscar")}>{followedIds.length} siguiendo</button></p>
+        <p className="profile-social-count"><button type="button" onClick={() => navigate("seguidores")}>{followerIds.length} seguidores</button><span>·</span><button type="button" onClick={() => navigate("siguiendo")}>{followedIds.length} siguiendo</button></p>
         <div className="profile-buttons"><button type="button" className="button-outline" onClick={() => { setForm({ nombre: profile?.nombre || "", apellido: profile?.apellido || "", ciudad: profile?.ciudad || "", biografia: profile?.biografia || "" }); setEditOpen(true); }}>Editar perfil</button><button type="button" className="button-outline" onClick={() => void shareProfile()}><Share2 size={15} /> Compartir perfil</button></div>
         {profileMessage && <p className="success-message" role="status">{profileMessage}</p>}
       </section>
@@ -170,7 +187,7 @@ export function ProfilePage({ navigate }: { navigate: (screen: ScreenId) => void
           {filteredActivities.length === 0 ? <EmptyState title="Aún no tienes actividades" text="Tus actividades aparecerán aquí cuando registres la primera." /> : visibleActivities.map((activity) => (
             <article className="dark-card own-activity-row" key={activity.id}>
               <strong>{activity.titulo}</strong>
-              <span>{activity.deporte} · {new Date(activity.fecha).toLocaleDateString("es-AR")}</span>
+              <span>{activity.deporte} · {new Date(activity.fecha).toLocaleDateString("es-AR")} {new Date(activity.fecha).setHours(0, 0, 0, 0) > new Date().setHours(0, 0, 0, 0) && <span className="planned-badge">Planificado</span>}</span>
               <b>{activity.distanciaKm.toFixed(2)} km</b>
               <ActivityRoutePreview activity={activity} />
             </article>
@@ -203,6 +220,8 @@ export function ProfilePage({ navigate }: { navigate: (screen: ScreenId) => void
           <section className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" onClick={(event) => event.stopPropagation()}>
             <div className="sheet-handle" /><h2 id="edit-profile-title">Editar perfil</h2>
             <form className="auth-form" onSubmit={(event) => void save(event)}>
+              <PhotoPicker label={profilePhoto ? profilePhoto.name : "Cambiar foto de perfil"} onSelect={selectProfilePhoto} onError={reportError} />
+              {profilePhotoPreview && <img className="profile-photo-preview" src={profilePhotoPreview} alt="Vista previa de la nueva foto de perfil" />}
               <label>Nombre<input required minLength={2} value={form.nombre} onChange={(event) => setForm({ ...form, nombre: event.target.value })} /></label>
               <label>Apellido<input required minLength={2} value={form.apellido} onChange={(event) => setForm({ ...form, apellido: event.target.value })} /></label>
               <label>Ciudad<input value={form.ciudad} onChange={(event) => setForm({ ...form, ciudad: event.target.value })} /></label>

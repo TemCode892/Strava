@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, Bookmark, CalendarDays, CheckCircle2, CreditCard, Map, Route, Trophy } from "lucide-react";
+import { Activity, Bookmark, CheckCircle2, CreditCard, Map } from "lucide-react";
 import { PageTitle, SectionTitle } from "../components/Ui";
 import { useAppState } from "../context/AppStateContext";
 
@@ -19,38 +19,23 @@ interface PremiumStatus {
 const benefits = [
   {
     icon: <Map size={19} />,
-    title: "Exploración avanzada de rutas",
-    description: "Filtra recorridos por distancia, dificultad, desnivel y superficie; guarda tus favoritos.",
-  },
-  {
-    icon: <Route size={19} />,
-    title: "Sugerencias para distintos deportes",
-    description: "Encuentra rutas creadas por la comunidad y visualiza sus trazados GPS reales.",
-  },
-  {
-    icon: <Activity size={19} />,
-    title: "Estadísticas por actividad",
-    description: "Consulta distancia, tiempo y evolución de tus actividades registradas.",
-  },
-  {
-    icon: <CalendarDays size={19} />,
-    title: "Seguimiento del progreso",
-    description: "Revisa tu calendario, semanas activas y tendencias de entrenamiento.",
-  },
-  {
-    icon: <Trophy size={19} />,
-    title: "Retos y comunidad",
-    description: "Crea retos, participa en eventos y conecta con clubes reales.",
+    title: "Planificación y publicación de rutas",
+    description: "Calcula recorridos reales sobre OpenStreetMap y compártelos con la comunidad.",
   },
   {
     icon: <Bookmark size={19} />,
-    title: "Rutas guardadas",
-    description: "Guarda recorridos en tu cuenta y consúltalos en otros dispositivos.",
+    title: "Tus rutas favoritas en la nube",
+    description: "Guarda rutas de la comunidad y consúltalas desde tus dispositivos.",
+  },
+  {
+    icon: <Activity size={19} />,
+    title: "Estadísticas avanzadas",
+    description: "Consulta resúmenes detallados basados en las actividades que registras.",
   },
 ];
 
 export function PremiumPage({ onBack }: { onBack: () => void }) {
-  const { requestApi, reportError } = useAppState();
+  const { requestApi, refreshPremiumStatus, reportError } = useAppState();
   const [plan, setPlan] = useState<PremiumPlan | null>(null);
   const [status, setStatus] = useState<PremiumStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,7 +48,8 @@ export function PremiumPage({ onBack }: { onBack: () => void }) {
     ]);
     setPlan(planInfo);
     setStatus(subscription);
-  }, [requestApi]);
+    await refreshPremiumStatus(subscription);
+  }, [refreshPremiumStatus, requestApi]);
 
   useEffect(() => {
     let active = true;

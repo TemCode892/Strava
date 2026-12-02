@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { useAppState } from "../context/AppStateContext";
+import { PhotoPicker } from "./PhotoPicker";
 import { SPORTS } from "../data/fixtures";
 import type { SportId } from "../types/app";
 
@@ -20,6 +21,7 @@ export function ActivityComposer({ mode, onClose, activityDate }: ActivityCompos
   const [distance, setDistance] = useState("");
   const [duration, setDuration] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const choosePhoto = (file: File | undefined) => {
@@ -33,7 +35,12 @@ export function ActivityComposer({ mode, onClose, activityDate }: ActivityCompos
       return;
     }
     setPhoto(file);
+    setPhotoPreview(URL.createObjectURL(file));
   };
+
+  useEffect(() => () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+  }, [photoPreview]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -81,7 +88,9 @@ export function ActivityComposer({ mode, onClose, activityDate }: ActivityCompos
           <label>Nombre<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ej. Caminata por la costanera" /></label>
           <label>Descripción<textarea rows={2} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
           <div className="form-grid"><label>Distancia (km)<input required type="number" min="0.01" step="0.01" value={distance} onChange={(event) => setDistance(event.target.value)} /></label><label>Duración (minutos)<input required type="number" min="1" step="1" value={duration} onChange={(event) => setDuration(event.target.value)} /></label></div>
-          <label className="file-picker"><ImagePlus size={18} /> {photo ? photo.name : "Agregar foto (opcional)"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => choosePhoto(event.target.files?.[0])} /></label>
+          <PhotoPicker label={photo ? photo.name : "Agregar foto (opcional)"} onSelect={choosePhoto} onError={reportError} />
+          {photoPreview && <img className="activity-photo-preview" src={photoPreview} alt="Vista previa de la foto de la actividad" />}
+          {photo && <div className="photo-preview"><ImagePlus size={15} /><span>{photo.name} · {(photo.size / 1024 / 1024).toFixed(1)} MB</span></div>}
           <button type="submit" className="button-primary" disabled={busy}>{busy ? "Guardando…" : "Guardar actividad"}</button>
         </form>
       </section>

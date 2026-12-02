@@ -23,6 +23,13 @@ interface ApiClub {
   total_miembros: number;
 }
 
+interface ClubMember {
+  usuario_id: number;
+  nombre: string;
+  apellido: string;
+  foto_url: string | null;
+}
+
 interface ApiChallenge {
   id: number;
   nombre: string;
@@ -177,7 +184,7 @@ function Composer({
   );
 }
 
-export function GroupsPage() {
+export function GroupsPage({ onOpenAthlete }: { onOpenAthlete: (athleteId: number) => void }) {
   const { ranking, requestApi, reportError } = useAppState();
   const [tab, setTab] = useState<GroupTab>("Retos");
   const [sport, setSport] = useState<SportId | "todos">("todos");
@@ -190,6 +197,8 @@ export function GroupsPage() {
   const [eventIds, setEventIds] = useState<number[]>([]);
   const [clubQuery, setClubQuery] = useState("");
   const [composer, setComposer] = useState<ComposerKind | null>(null);
+  const [expandedClubId, setExpandedClubId] = useState<number | null>(null);
+  const [clubMembers, setClubMembers] = useState<Record<number, ClubMember[]>>({});
 
   const loadContent = useCallback(async (isActive: () => boolean = () => true) => {
     const [clubRows, joinedClubs, challengeRows, challengeProgress, eventRows, joinedEvents] = await Promise.all([
@@ -267,6 +276,21 @@ export function GroupsPage() {
     }
   };
 
+  const toggleMembers = async (clubId: number) => {
+    if (expandedClubId === clubId) {
+      setExpandedClubId(null);
+      return;
+    }
+    setExpandedClubId(clubId);
+    if (clubMembers[clubId]) return;
+    try {
+      const members = await requestApi<ClubMember[]>(`/api/clubes/${clubId}/miembros`);
+      setClubMembers((current) => ({ ...current, [clubId]: members }));
+    } catch (error) {
+      reportError(error instanceof Error ? error.message : "No se pudieron cargar los miembros del club.");
+    }
+  };
+
   const createAction = tab === "Clubes" ? "Crear club" : tab === "Retos" ? "Crear reto" : "Crear evento";
   const createKind: ComposerKind = tab === "Clubes" ? "club" : tab === "Retos" ? "reto" : "evento";
 
@@ -317,10 +341,21 @@ export function GroupsPage() {
               const club = item as ApiClub;
               const joined = clubIds.includes(club.id);
               return (
-                <article className="dark-card club-card" key={club.id}>
-                  <div className="club-avatar"><Users size={20} /></div>
-                  <div className="club-copy"><h3>{club.nombre}</h3><p><MapPin size={13} /> {club.ciudad || "Ubicación no indicada"} · {club.total_miembros} miembros</p><p>{club.descripcion || "Club creado por un atleta."}</p></div>
-                  <button type="button" className={joined ? "button-outline compact" : "button-primary compact"} onClick={() => void toggleClub(club.id)}>{joined ? "Abandonar" : "Unirme"}</button>
+                <article className="dark-card club-card-wrap" key={club.id}>
+                  <div className="club-card">
+                    <div className="club-avatar"><Users size={20} /></div>
+                    <div className="club-copy"><h3>{club.nombre}</h3><p><MapPin size={13} /> {club.ciudad || "Ubicación no indicada"} · {club.total_miembros} miembros</p><p>{club.descripcion || "Club creado por un atleta."}</p></div>
+                    <button type="button" className={joined ? "button-outline compact" : "button-primary compact"} onClick={() => void toggleClub(club.id)}>{joined ? "Abandonar" : "Unirme"}</button>
+                  </div>
+                  <button type="button" className="text-action club-members-toggle" onClick={() => void toggleMembers(club.id)}>{expandedClubId === club.id ? "Ocultar miembros" : "Ver miembros"}</button>
+                  {expandedClubId === club.id && <div className="club-members-list">
+                    {(clubMembers[club.id] || []).map((member) => (
+                      <button type="button" className="club-member" key={member.usuario_id} onClick={() => onOpenAthlete(member.usuario_id)}>
+                        <span className="avatar">{member.foto_url ? <img src={member.foto_url} alt="" /> : member.nombre.slice(0, 1)}</span>
+                        <span>{member.nombre} {member.apellido}</span>
+                      </button>
+                    ))}
+                  </div>}
                 </article>
               );
             })}
@@ -352,7 +387,7 @@ export function GroupsPage() {
         <section>
           <SectionTitle>Ranking semanal</SectionTitle>
           <div className="dark-card ranking-list">
-            {ranking.slice(0, 5).map((athlete, index) => <div className="ranking-row" key={athlete.id}><span>{index + 1}</span><strong>{athlete.name}</strong><small>{athlete.km.toFixed(1)} km · {athlete.coins} SC</small></div>)}
+            {ranking.slice(0, 5).map((athlete, index) => <div className="ranking-row" key={athlete.id}><span>{index + 1}</span><button type="button" className="ranking-profile" onClick={() => onOpenAthlete(athlete.id)}>{athlete.name}</button><small>{athlete.km.toFixed(1)} km · {athlete.coins} SC</small></div>)}
           </div>
         </section>
       )}

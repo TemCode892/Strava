@@ -16,6 +16,7 @@ from src.schemas.comunidad import (
 )
 from src.seguridad import obtener_usuario_actual
 from src.services.comunidad_service import ComunidadService
+from src.services.premium_service import PremiumService
 
 router = APIRouter(prefix="/api", tags=["Comunidades"])
 
@@ -95,6 +96,7 @@ def progreso_reto(reto_id: int, usuario: Usuario = Depends(obtener_usuario_actua
 
 @router.post("/rutas", response_model=RespuestaRutaPlanificada)
 def crear_ruta(datos: CrearRutaPlanificada, usuario: Usuario = Depends(obtener_usuario_actual), db: Session = Depends(get_db)):
+    PremiumService(db).exigir_activo(usuario)
     return ComunidadService(db).crear_ruta(usuario.id, datos)
 
 
@@ -117,6 +119,7 @@ def alternar_ruta_guardada(
     usuario: Usuario = Depends(obtener_usuario_actual),
     db: Session = Depends(get_db),
 ):
+    PremiumService(db).exigir_activo(usuario)
     return ComunidadService(db).alternar_ruta_guardada(ruta_id, usuario.id)
 
 

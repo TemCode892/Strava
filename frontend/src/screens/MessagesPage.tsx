@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Send } from "lucide-react";
+import { Send, UserRound } from "lucide-react";
 import { EmptyState, PageTitle } from "../components/Ui";
 import { useAppState } from "../context/AppStateContext";
 import type { ChatContact, ChatMessage } from "../types/app";
 
-export function MessagesPage({ onBack, onSearch }: { onBack: () => void; onSearch: () => void }) {
+export function MessagesPage({
+  onBack,
+  onSearch,
+  onOpenAthlete,
+}: {
+  onBack: () => void;
+  onSearch: () => void;
+  onOpenAthlete: (athleteId: number) => void;
+}) {
   const {
     profile,
     athletes,
@@ -93,7 +101,12 @@ export function MessagesPage({ onBack, onSearch }: { onBack: () => void; onSearc
 
   return (
     <div className="page-stack">
-      <PageTitle title={selected?.name || "Mensajes"} subtitle={selected ? "Conversación sincronizada" : "Contactos y conversaciones"} onBack={selected ? () => setSelected(null) : onBack} />
+      <PageTitle
+        title={selected?.name || "Mensajes"}
+        subtitle={selected ? "Conversación sincronizada" : "Contactos y conversaciones"}
+        onBack={selected ? () => setSelected(null) : onBack}
+        action={selected ? <button type="button" className="button-outline compact" onClick={() => onOpenAthlete(selected.id)}><UserRound size={14} /> Perfil</button> : undefined}
+      />
       {selected ? (
         <section className="chat-panel">
           <div className="chat-local-note">Los mensajes se guardan en tu cuenta y se sincronizan entre dispositivos.</div>
@@ -118,12 +131,15 @@ export function MessagesPage({ onBack, onSearch }: { onBack: () => void; onSearc
           {contacts.map((contact) => {
             const conversation = conversations.find((item) => item.id === contact.id);
             return (
-              <button type="button" className="dark-card contact-row" key={contact.id} onClick={() => openConversation(contact)}>
-                <div className="avatar">{contact.name.slice(0, 1)}</div>
-                <div className="person-copy"><strong>{contact.name}</strong><span>{contact.lastMessage}</span></div>
+              <article className="dark-card contact-row" key={contact.id}>
+                <button type="button" className="person-info-button" onClick={() => onOpenAthlete(contact.id)}>
+                  <div className="avatar">{contact.name.slice(0, 1)}</div>
+                  <span className="person-copy"><strong>{contact.name}</strong><span>{contact.lastMessage}</span></span>
+                </button>
                 {conversation?.unreadCount ? <span className="message-unread-count">{conversation.unreadCount}</span> : null}
                 {contact.sentAt && <time>{new Date(contact.sentAt).toLocaleDateString("es-AR")}</time>}
-              </button>
+                <button type="button" className="button-outline compact" onClick={() => openConversation(contact)}>Mensaje</button>
+              </article>
             );
           })}
         </div>

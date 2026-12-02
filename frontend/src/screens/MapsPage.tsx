@@ -4,8 +4,10 @@ import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { Bookmark, LocateFixed, MapPin, Route as RouteIcon, Search, X } from "lucide-react";
 import { PageTitle } from "../components/Ui";
+import { PremiumLockAction } from "../components/PremiumGate";
 import { useAppState } from "../context/AppStateContext";
 import { SPORTS } from "../data/fixtures";
+import { DEFAULT_MAP_ROUTES } from "../data/default-routes";
 import { getCurrentCoordinates } from "../lib/location";
 import type { PlannedRoute, SportId } from "../types/app";
 
@@ -38,12 +40,18 @@ function RouteCard({
   saved,
   onSelect,
   onToggleSave,
+  canSave,
+  premiumActive,
+  onUpgrade,
 }: {
   route: PlannedRoute;
   active: boolean;
   saved: boolean;
   onSelect: () => void;
   onToggleSave: () => void;
+  canSave: boolean;
+  premiumActive: boolean;
+  onUpgrade: () => void;
 }) {
   return (
     <article className={`route-card route-result ${active ? "route-active" : ""}`}>
@@ -52,17 +60,27 @@ function RouteCard({
         <span className="route-result-main">
           <strong>{route.name}</strong>
           <small>{route.city || route.sport} · {route.difficulty}</small>
-          <span className="route-metrics"><span>{route.distanceKm.toFixed(2)} km</span><span>{route.points.length} puntos GPS</span></span>
+          <span className="route-metrics">
+            <span>{route.distanceKm.toFixed(2)} km</span>
+            <span>{route.durationMinutes ?? "—"} min</span>
+            <span>{route.pace || `${route.elevationM} m desnivel`}</span>
+          </span>
         </span>
       </button>
-      <button
-        type="button"
-        className={`icon-button ${saved ? "is-saved" : ""}`}
-        aria-label={saved ? "Quitar de guardados" : "Guardar ruta"}
-        onClick={onToggleSave}
-      >
-        <Bookmark size={18} fill={saved ? "currentColor" : "none"} />
-      </button>
+      {canSave && !premiumActive ? (
+        <PremiumLockAction feature="Guardar rutas" onUpgrade={onUpgrade} />
+      ) : (
+        <button
+          type="button"
+          className={`icon-button ${saved ? "is-saved" : ""}`}
+          aria-label={saved ? "Quitar de guardados" : "Guardar ruta"}
+          disabled={!canSave}
+          title={canSave ? "Guardar ruta" : "Las rutas de ejemplo no se guardan en la cuenta"}
+          onClick={onToggleSave}
+        >
+          <Bookmark size={18} fill={saved ? "currentColor" : "none"} />
+        </button>
+      )}
     </article>
   );
 }
@@ -72,9 +90,10 @@ async function currentPosition(): Promise<[number, number]> {
   return [position.latitude, position.longitude];
 }
 
-export function MapsPage() {
+export function MapsPage({ onUpgrade }: { onUpgrade: () => void }) {
   const {
     profile,
+    premiumActive,
     plannedRoutes,
     savedRouteIds,
     refreshRoutes,
@@ -82,6 +101,7 @@ export function MapsPage() {
     toggleSavedRoute,
     reportError,
   } = useAppState();
+  const allRoutes = useMemo(() => [...DEFAULT_MAP_ROUTES, ...plannedRoutes], [plannedRoutes]);
   const [sport, setSport] = useState<SportId>("correr");
   const [query, setQuery] = useState("");
   const [showSaved, setShowSaved] = useState(false);
@@ -99,13 +119,13 @@ export function MapsPage() {
   const [searchingPlaces, setSearchingPlaces] = useState(false);
 
   const sportMeta = SPORTS.find((item) => item.id === sport)!;
-  const routes = useMemo(() => plannedRoutes.filter((route) =>
+  const routes = useMemo(() => allRoutes.filter((route) =>
     route.points.length > 1
       && route.sport === sport
       && (!showSaved || savedRouteIds.includes(route.id))
       && `${route.name} ${route.city} ${route.description}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  ), [plannedRoutes, query, savedRouteIds, showSaved, sport]);
-  const activeRoute = routes.find((route) => route.id === activeRouteId) || null;
+  ), [allRoutes, query, savedRouteIds, showSaved, sport]);
+  const activeRoute = routes.find((route) => route.id === activeRouteId) || routes[0] || null;
   const mapRoutes = useMemo(
     () => previewRoute ? [previewRoute] : activeRoute ? [activeRoute] : [],
     [activeRoute, previewRoute],
@@ -243,13 +263,17 @@ export function MapsPage() {
       <div className="route-map real-map-frame">
         <RealRouteMap center={center} routes={mapRoutes} activeRouteId={activeRoute?.id} userLocation={origin} />
         <span className="map-location"><MapPin size={14} /> OpenStreetMap</span>
-        <button type="button" className="map-create-button" onClick={() => setCreateRouteOpen(true)}><RouteIcon size={16} /> Crear ruta real</button>
+        {premiumActive
+          ? <button type="button" className="map-create-button" onClick={() => setCreateRouteOpen(true)}><RouteIcon size={16} /> Crear ruta real</button>
+          : <span className="map-create-button"><PremiumLockAction feature="Crear y compartir rutas" onUpgrade={onUpgrade} /></span>}
       </div>
 
       <section>
         <div className="section-title-row">
           <div><h2>Rutas de la comunidad</h2><p className="subtle-copy">{routes.length} recorridos públicos para {sportMeta.label.toLowerCase()}</p></div>
-          <button type="button" className={`filter-chip ${showSaved ? "selected" : ""}`} onClick={() => setShowSaved((value) => !value)}>Guardadas</button>
+          {premiumActive
+            ? <button type="button" className={`filter-chip ${showSaved ? "selected" : ""}`} onClick={() => setShowSaved((value) => !value)}>Guardadas</button>
+            : <PremiumLockAction feature="Tus rutas guardadas" onUpgrade={onUpgrade} />}
         </div>
         <label className="search-field"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filtrar por nombre o ciudad" /></label>
         <div className="route-suggestions-scroll" aria-label="Rutas guardadas por la comunidad">
@@ -259,6 +283,9 @@ export function MapsPage() {
               route={route}
               active={activeRoute?.id === route.id}
               saved={savedRouteIds.includes(route.id)}
+              canSave={!route.isSample}
+              premiumActive={premiumActive}
+              onUpgrade={onUpgrade}
               onSelect={() => { setActiveRouteId(route.id); setPreviewRoute(null); }}
               onToggleSave={() => void toggleSavedRoute(route.id).catch((error: unknown) => reportError(error instanceof Error ? error.message : "No se pudo guardar la ruta."))}
             />

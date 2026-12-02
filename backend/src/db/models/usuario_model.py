@@ -15,6 +15,7 @@ class Usuario(Base):
     edad = Column(Integer, nullable=False)
     ciudad = Column(String(100), nullable=True)
     biografia = Column(String(1000), nullable=True)
+    foto_url = Column(String(500), nullable=True)
     peso_kg = Column(Float, nullable=True)
     es_administrador = Column(Boolean, default=False, nullable=False)
 

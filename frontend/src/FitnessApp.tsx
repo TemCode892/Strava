@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Activity, X } from "lucide-react";
 import { ActivityComposer } from "./components/ActivityComposer";
 import { AppShell } from "./components/AppShell";
+import { PremiumRequiredPage } from "./components/PremiumGate";
 import { useAppState } from "./context/AppStateContext";
 import { AuthPage } from "./screens/AuthPage";
 import { CalendarPage } from "./screens/CalendarPage";
+import { ConnectionsPage } from "./screens/ConnectionsPage";
 import { EquipmentPage } from "./screens/EquipmentPage";
 import { EventsPage, GroupsPage } from "./screens/GroupsPage";
 import { HomePage } from "./screens/HomePage";
@@ -32,6 +34,7 @@ function routeFromLocation(): AppRoute {
   const screen = MAIN_TABS.includes(requested as MainTab) || [
     "buscar", "notificaciones", "mensajes", "calendario", "estadisticas",
     "equipamiento", "trofeos", "recompensas", "eventos", "segmentos", "premium",
+    "seguidores", "siguiendo",
   ].includes(requested || "")
     ? requested as ScreenId
     : "inicio";
@@ -46,6 +49,7 @@ export function FitnessApp() {
   const {
     authReady,
     authenticated,
+    premiumActive,
     loading,
     profile,
     wallet,
@@ -78,6 +82,13 @@ export function FitnessApp() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  const openAthlete = useCallback((athleteId: number) => {
+    const url = `/?atleta=${encodeURIComponent(athleteId)}`;
+    window.history.pushState({ athleteId }, "", url);
+    setRoute({ screen: "inicio", publicAthleteId: athleteId });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
   const goBack = useCallback(() => {
     if (window.history.length > 1) window.history.back();
     else navigate(activeTab);
@@ -88,38 +99,55 @@ export function FitnessApp() {
     navigate(tab);
   };
 
-  if (!authReady || (loading && !profile)) {
-    if (route.publicAthleteId) return <PublicAthletePage athleteId={route.publicAthleteId} />;
+  if (!authReady) {
+    if (route.publicAthleteId) return <PublicAthletePage key={route.publicAthleteId} athleteId={route.publicAthleteId} />;
     return <main className="loading-screen"><Activity className="loading-mark" size={30} /><p>Cargando tu cuenta…</p></main>;
   }
-  if (route.publicAthleteId) return <PublicAthletePage athleteId={route.publicAthleteId} />;
+  if (loading && !profile) {
+    return (
+      <AppShell activeTab={activeTab} balance={0} onNavigate={navigate} onSelectTab={selectTab} onCreate={() => undefined}>
+        <div className="page-stack startup-loading" role="status" aria-live="polite">
+          <div className="startup-heading"><span /><span /></div>
+          <div className="startup-skeleton" />
+          <div className="startup-skeleton" />
+          <p><Activity className="loading-mark spin" size={16} /> Conectando con Kino. Render puede tardar unos segundos en despertar.</p>
+        </div>
+      </AppShell>
+    );
+  }
+  if (route.publicAthleteId) return <PublicAthletePage key={route.publicAthleteId} athleteId={route.publicAthleteId} />;
   if (!authenticated || !profile) return <AuthPage />;
 
   let page: ReactNode;
   switch (route.screen) {
-    case "inicio": page = <HomePage navigate={navigate} onRecord={() => navigate("registrar")} />; break;
-    case "mapas": page = <MapsPage />; break;
+    case "inicio": page = <HomePage navigate={navigate} onRecord={() => navigate("registrar")} onOpenAthlete={openAthlete} />; break;
+    case "mapas": page = <MapsPage onUpgrade={() => navigate("premium")} />; break;
     case "registrar": page = <RecordPage onOpenMaps={() => navigate("mapas")} />; break;
-    case "grupos": page = <GroupsPage />; break;
+    case "grupos": page = <GroupsPage onOpenAthlete={openAthlete} />; break;
     case "tu": page = <ProfilePage navigate={navigate} />; break;
-    case "buscar": page = <SearchPage onBack={goBack} navigate={navigate} />; break;
+    case "buscar": page = <SearchPage onBack={goBack} navigate={navigate} onOpenAthlete={openAthlete} />; break;
+    case "seguidores":
+    case "siguiendo": page = <ConnectionsPage mode={route.screen} onBack={goBack} onOpenAthlete={openAthlete} />; break;
     case "notificaciones": page = <NotificationsPage onBack={goBack} />; break;
-    case "mensajes": page = <MessagesPage onBack={goBack} onSearch={() => navigate("buscar")} />; break;
+    case "mensajes": page = <MessagesPage onBack={goBack} onSearch={() => navigate("buscar")} onOpenAthlete={openAthlete} />; break;
     case "calendario": page = <CalendarPage onBack={goBack} />; break;
-    case "estadisticas": page = <StatisticsPage onBack={goBack} />; break;
+    case "estadisticas": page = premiumActive
+      ? <StatisticsPage onBack={goBack} />
+      : <PremiumRequiredPage feature="Estadísticas avanzadas" onBack={goBack} onUpgrade={() => navigate("premium")} />;
     case "equipamiento": page = <EquipmentPage onBack={goBack} />; break;
     case "trofeos": page = <TrophiesPage onBack={goBack} />; break;
     case "recompensas": page = <RewardsPage onBack={goBack} />; break;
     case "premium": page = <PremiumPage onBack={goBack} />; break;
     case "eventos": page = <EventsPage onBack={goBack} />; break;
     case "segmentos": page = <SegmentsPage onBack={goBack} />; break;
-    case "chat": page = <MessagesPage onBack={goBack} onSearch={() => navigate("buscar")} />; break;
-    default: page = <HomePage navigate={navigate} onRecord={() => navigate("registrar")} />;
+    case "chat": page = <MessagesPage onBack={goBack} onSearch={() => navigate("buscar")} onOpenAthlete={openAthlete} />; break;
+    default: page = <HomePage navigate={navigate} onRecord={() => navigate("registrar")} onOpenAthlete={openAthlete} />;
   }
 
   return (
     <AppShell activeTab={activeTab} balance={wallet.saldo_disponible} onNavigate={navigate} onSelectTab={selectTab} onCreate={setComposerMode}>
       {error && <div className="global-error" role="alert"><span>{error}</span><button type="button" onClick={clearError} aria-label="Cerrar aviso"><X size={16} /></button></div>}
+      {loading && <div className="sync-status" role="status"><span className="sync-dot" /> Sincronizando datos…</div>}
       {page}
       {composerMode && <ActivityComposer mode={composerMode} onClose={() => setComposerMode(null)} />}
     </AppShell>

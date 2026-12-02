@@ -1,6 +1,3 @@
-from pathlib import Path
-from uuid import uuid4
-
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -10,18 +7,9 @@ from src.db.models.usuario_model import Usuario
 from src.schemas.esquemas import CrearActividad, RespuestaActividad, RespuestaFoto
 from src.seguridad import obtener_usuario_actual
 from src.services.actividad_service import ActividadService
+from src.services.foto_service import eliminar_foto, guardar_foto
 
 router = APIRouter(prefix="/api/actividades", tags=["Actividades"])
-UPLOADS_DIR = Path(__file__).resolve().parents[2] / "uploads"
-MAX_FOTO_BYTES = 10 * 1024 * 1024
-TIPOS_FOTO = {
-    "image/jpeg": (".jpg", lambda data: data.startswith(b"\xff\xd8\xff")),
-    "image/png": (".png", lambda data: data.startswith(b"\x89PNG\r\n\x1a\n")),
-    "image/webp": (
-        ".webp",
-        lambda data: data.startswith(b"RIFF") and data[8:12] == b"WEBP",
-    ),
-}
 
 
 @router.post("/", response_model=RespuestaActividad, status_code=status.HTTP_201_CREATED)
@@ -52,48 +40,16 @@ async def subir_foto(
             detail="No tienes permiso para modificar esta actividad",
         )
 
-    tipo_foto = TIPOS_FOTO.get(file.content_type or "")
-    if tipo_foto is None:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Formato no permitido. Usa una imagen JPEG, PNG o WebP",
-        )
-
-    contenido = await file.read(MAX_FOTO_BYTES + 1)
-    if not contenido:
-        raise HTTPException(status_code=400, detail="El archivo está vacío")
-    if len(contenido) > MAX_FOTO_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="La imagen no puede superar los 10 MB",
-        )
-
-    extension, validar_firma = tipo_foto
-    if not validar_firma(contenido):
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="El contenido del archivo no coincide con su formato",
-        )
-
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    nombre_archivo = f"{uuid4().hex}{extension}"
-    destino = UPLOADS_DIR / nombre_archivo
-    destino.write_bytes(contenido)
-    foto_url = f"/uploads/{nombre_archivo}"
+    foto_url = await guardar_foto(file)
     foto_anterior = actividad.foto_url
     try:
         servicio.actualizar_foto(actividad_id, usuario.id, foto_url)
     except SQLAlchemyError:
         db.rollback()
-        destino.unlink(missing_ok=True)
+        eliminar_foto(foto_url)
         raise
 
-    if foto_anterior and foto_anterior.startswith("/uploads/"):
-        nombre_anterior = foto_anterior.removeprefix("/uploads/")
-        if nombre_anterior and Path(nombre_anterior).name == nombre_anterior:
-            archivo_anterior = UPLOADS_DIR / nombre_anterior
-            if archivo_anterior != destino:
-                archivo_anterior.unlink(missing_ok=True)
+    eliminar_foto(foto_anterior)
 
     return {"foto_url": foto_url}
 
